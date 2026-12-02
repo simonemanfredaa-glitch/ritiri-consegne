@@ -1,0 +1,494 @@
+// Ritiri & Consegne — app per producer (liste proprie) e driver (link condiviso, senza accesso).
+(() => {
+const F = window.FB, $ = id => document.getElementById(id), root = $("root");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const enc = encodeURIComponent;
+const toM = s => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(s || "").trim()); return m ? +m[1] * 60 + +m[2] : null; };
+const fmt = m => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const now = () => { const d = new Date(); return fmt(d.getHours() * 60 + d.getMinutes()); };
+const km = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 6371 * 2 * Math.asin(Math.sqrt(x)); };
+const est = (a, b) => (a && b && a.lat && b.lat) ? Math.round(Math.min(70, Math.max(8, km(a, b) * 3.2 + 6))) : 20;
+const nav = a => "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + enc(a);
+const route = (o, ws, d) => "https://www.google.com/maps/dir/?api=1&travelmode=driving" + (o ? "&origin=" + enc(o) : "") + "&destination=" + enc(d) + (ws.length ? "&waypoints=" + ws.map(enc).join("%7C") : "");
+const tel = p => (String(p).trim().startsWith("+") ? "" : "+39") + String(p).replace(/[^\d+]/g, "");
+const uid = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const GIORNI = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"], MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const giorno = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); if (!m) return iso || ""; const d = new Date(+m[1], +m[2] - 1, +m[3]); return `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()]}`; };
+const oggi = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const PH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
+const NV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>';
+const LOGO = '<span class="logo">R<i></i></span>';
+
+// ---------- stato ----------
+const qs = new URLSearchParams(window.RC_QS ?? location.search);
+const BASE = window.RC_BASE || location.origin + location.pathname;
+const DRIVER = qs.get("g");           // link driver: ?g=<id lista>
+let user = null, lists = [], cur = null, curId = qs.get("l") || null;
+const docState = { busy: false, err: "", found: [], names: "" };
+let mapsMsg = "", mapsT = null, mapsBusy = false, dirty = false, edit = false, openForm = null, confirmDel = null, status = "", undo = [], saveT = null, pendingRender = false, modal = "";
+const seen = {};                       // id lista -> spunte già viste (per i popup)
+const mine = new Set();                // spunte fatte da me (niente popup)
+
+const norm = L => { L.stops = L.stops || []; L.done = L.done || {}; L.start = L.start || { a: "", time: "09:00" }; L.lunch = L.lunch || { after: "", dur: 45, where: "" }; return L; };
+
+// ---------- calcolo orari ----------
+const compute = L => { let t = toM(L.start.time) ?? 540, prev = L.start; const rows = [];
+  L.stops.forEach(s => {
+    if (s.travel == null || s.travel === "") { s.travel = est(prev, s); s.est = true; }
+    t += +s.travel || 0; const o = toM(s.open), f = toM(s.fixed), c = toM(s.close); let wait = 0;
+    const lim = Math.max(o ?? 0, f ?? 0); if (t < lim) { wait = lim - t; t = lim; }
+    const arr = t; let risk = null; if (c != null) { if (arr > c) risk = "late"; else if (c - arr < 15) risk = "tight"; }
+    t += +s.load || 15; const row = { arr, risk, wait, c };
+    if (L.lunch.after === s.id) { row.lunch = [t, t + (+L.lunch.dur || 0)]; t += +L.lunch.dur || 0; }
+    rows.push(row); prev = s; });
+  return rows; };
+const isComplete = L => !!L.chiusa || (L.stops.length > 0 && doneCount(L) === L.stops.length);
+const doneCount = L => Object.keys(L.done || {}).filter(k => L.stops.some(s => s.id === k)).length;
+
+// ---------- popup ----------
+const pop = (k, v, cls = "") => {
+  const el = document.createElement("div"); el.className = "pop " + cls;
+  el.innerHTML = `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="x">Tocca per chiudere</div>`;
+  el.onclick = () => el.remove(); $("pop").prepend(el);
+  setTimeout(() => el.remove(), 60000);
+  try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
+};
+const notify = (title, body) => {
+  try { if ("Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") new Notification(title, { body, icon: "icon-192.png", tag: title + body }); } catch (e) {}
+};
+const watchDone = L => {
+  const prev = seen[L.id], d = L.done || {};
+  if (prev) {
+    for (const k of Object.keys(d)) if (!prev[k] && !mine.has(L.id + k)) {
+      const s = L.stops.find(x => x.id === k); if (!s) continue;
+      const who = L.driver || "Il driver";
+      pop(`${L.titolo || "Lista"} · ${who}`, `✓ ${s.n} alle ${d[k]}`);
+      notify(`✓ ${s.n}`, `${who} · ${L.titolo || ""} · alle ${d[k]}`);
+    }
+    for (const k of Object.keys(prev)) if (!d[k] && !mine.has(L.id + k)) {
+      const s = L.stops.find(x => x.id === k); if (s) pop(`${L.titolo || "Lista"} · ${L.driver || "Il driver"}`, `Annullato: ${s.n}`, "undo");
+    }
+  }
+  seen[L.id] = { ...d };
+};
+
+// ---------- salvataggio (producer) ----------
+const FIELDS = ["titolo", "data", "driver", "start", "lunch", "stops"];
+const save = () => { clearTimeout(saveT); dirty = true; status = "Salvataggio…"; saveT = setTimeout(async () => {
+  if (!cur) return; const data = { aggiornato: F.serverTimestamp() };
+  FIELDS.forEach(f => data[f] = JSON.parse(JSON.stringify(cur[f] ?? null)));
+  try { await F.updateDoc(F.doc(F.db, "liste", cur.id), data); status = "Salvato"; }
+  catch (e) { status = "Non salvato: " + e.message; }
+  dirty = false;
+  const st = document.querySelector(".status"); if (st) st.firstChild.textContent = status + " ";
+}, 500); };
+const snap = () => { undo.push(JSON.stringify(cur)); if (undo.length > 30) undo.shift(); };
+
+// ---------- geocodifica indirizzi (per stimare i tragitti) ----------
+const geocode = async s => {
+  if (!s.a) return;
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&q=" + enc(s.a), { headers: { "Accept-Language": "it" } });
+    const j = await r.json(); if (j[0]) { s.lat = +(+j[0].lat).toFixed(4); s.lng = +(+j[0].lon).toFixed(4); }
+  } catch (e) {}
+};
+
+// ---------- spunta Fatto ----------
+const toggleDone = async (L, id) => {
+  const ref = F.doc(F.db, "liste", L.id), was = L.done[id];
+  mine.add(L.id + id);
+  if (was) { delete L.done[id]; } else { L.done[id] = now(); }
+  render();
+  try { await F.updateDoc(ref, { ["done." + id]: was ? F.deleteField() : L.done[id] }); }
+  catch (e) { pop("Spunta non salvata", "Riprova: " + (navigator.onLine ? e.message : "sei offline"), "undo"); }
+};
+
+// ---------- viste ----------
+const header = () => `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b>${user ? `<div class="who">${esc(user.email || user.displayName || "")}<br><a href="#" data-act="logout" style="color:var(--blue)">Esci</a></div>` : ""}</div>`;
+
+const loginView = () => {
+  const sent = localStorage.getItem("rc-email-sent");
+  root.innerHTML = header() + `<div class="login">
+    <h1>Accedi</h1><p>Ogni producer vede solo le proprie liste. Il driver non deve accedere: riceve un link.</p>
+    <button class="btn pri" data-act="google" style="min-height:46px;font-size:15px">Continua con Google</button>
+    <div class="sep">oppure con qualsiasi email</div>
+    <label>Email<input id="em" type="email" autocomplete="email" placeholder="nome@azienda.it" value="${esc(localStorage.getItem("rc-email") || "")}"></label>
+    <button class="btn" data-act="emaillink" style="min-height:44px">Mandami il link di accesso</button>
+    ${sent ? `<p class="note">Link inviato a ${esc(sent)}: aprilo da questo dispositivo (controlla anche lo spam).</p>` : ""}
+    <p class="note" id="lerr"></p></div>`;
+};
+
+const homeView = () => {
+  root.dataset.tipo = "";
+  const t = oggi();
+  const byDate = (a, b) => (a.data || "9999").localeCompare(b.data || "9999");
+  const complete = isComplete;
+  const groups = [["rit", "Ritiri", lists.filter(L => L.tipo !== "riconsegna" && !complete(L)).sort(byDate), true],
+    ["ric", "Riconsegne", lists.filter(L => L.tipo === "riconsegna" && !complete(L)).sort(byDate), true],
+    ["fat", "Completate", lists.filter(complete).sort((a, b) => byDate(b, a)), false]];
+  const card = L => { const n = doneCount(L), N = L.stops.length;
+    return `<button class="card${L.tipo === "riconsegna" ? " rc" : " rt"}${isComplete(L) ? " full" : ""}" data-act="open" data-id="${esc(L.id)}"><span class="tag">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><div class="n">${esc(L.titolo || "Senza titolo")}</div>
+    <div class="m">${esc(giorno(L.data))}${L.driver ? " · " + esc(L.driver) : ""} · ${n}/${N} fatte${L.chiusa && n < N ? " · chiusa a mano" : ""}${L.owner !== user.uid ? ` · da ${esc((L.ownerEmail || "").split("@")[0])}` : (L.team && L.team.length ? ` · condivisa con ${L.team.length}` : "")}</div><div class="prog"><i style="width:${N ? n / N * 100 : 0}%"></i></div></button>`; };
+  const openOf = (k, d) => { try { const v = localStorage.getItem("rc-sec-" + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
+  root.innerHTML = header() + `${"Notification" in window && Notification.permission === "default" ? `<div class="tools"><button class="btn" data-act="notif" style="min-height:44px">Attiva notifiche</button></div>` : ""}
+    ${lists.length ? "" : `<div class="empty">Nessuna lista. Crea la prima con “Nuova lista”.</div>`}
+    ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary>${arr.map(card).join("")}</details>`).join("")}
+    <p class="ro">Quando il driver segna “Fatto” ti arriva un avviso qui (e, se attivi le notifiche, anche con l'app in secondo piano). Le liste con tutte le tappe fatte passano in “Completate”.</p>
+    <button class="fab" data-act="newask">+ Nuova lista</button>
+    ${modal === "new" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Nuova lista</h2><p class="note" style="margin:0">Che giro è?</p>
+      <button class="btn pri" data-act="new" data-tipo="ritiro" style="min-height:52px;font-size:16px;background:#17389a">Ritiro</button>
+      <button class="btn pri" data-act="new" data-tipo="riconsegna" style="min-height:52px;font-size:16px;background:#3577e3">Riconsegna</button>
+      <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>` : ""}`;
+};
+
+const listView = (L, driver) => {
+  root.dataset.tipo = L.tipo === "riconsegna" ? "riconsegna" : "ritiro";
+  const R = compute(L), n = doneCount(L);
+  const li = L.stops.findIndex(s => s.id === L.lunch.after);
+  const am = li >= 0 ? L.stops.slice(0, li + 1) : L.stops, pm = li >= 0 ? L.stops.slice(li) : [];
+  const mapBtn = (lab, list, o) => list.length ? `<a target="_blank" rel="noopener" aria-label="Apri in Google Maps" href="${route(o, list.slice(0, -1).map(s => s.a), list[list.length - 1].a)}">${lab}</a>` : "";
+  let h = driver ? `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b></div>` : header() + `<button class="btn w-auto" data-act="home" style="margin:-6px 0 12px">‹ Le mie liste</button>`;
+  h += `<div class="head"><div><span class="kind">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><h1>${esc(L.titolo || "Senza titolo")}</h1>${L.data ? `<div class="date">${esc(giorno(L.data))}</div>` : ""}
+    <p class="sub">${L.driver ? esc(L.driver) + " · " : ""}${L.start.a ? "partenza " + esc(L.start.a) + " alle " + esc(L.start.time) : "primo arrivo alle " + (R.length ? fmt(R[0].arr) : esc(L.start.time))}</p></div>
+    ${driver ? "" : `<div class="hbtn"><button class="spin${mapsBusy ? " on" : ""}" data-act="gmaps" title="Ricalcola i tempi con Google Maps" aria-label="Ricalcola i tempi con Google Maps"${mapsBusy ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button><button class="sq${edit ? " on" : ""}" data-act="mode" title="${edit ? "Fine modifica" : "Modifica"}" aria-label="${edit ? "Fine modifica" : "Modifica"}" aria-pressed="${edit}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>`}</div>
+    ${!driver && mapsMsg ? `<p class="note" style="margin:-6px 0 10px">${esc(mapsMsg)}</p>` : ""}`;
+  const isOwner = !driver && user && L.owner === user.uid, team = L.team || [];
+  if (!driver && !isOwner) h += `<p class="status" style="margin:-4px 0 12px">Condivisa con te da ${esc(L.ownerEmail || "un collega")}</p>`;
+  if (!driver) h += `<div class="pair"><button class="btn" data-act="team">${isOwner ? (team.length ? `Colleghi (${team.length})` : "Condividi con un collega") : `Colleghi (${team.length + 1})`}</button><button class="btn pri" data-act="share">Condividi al driver</button></div>`;
+  if (edit) {
+    h += `<p class="status">${esc(status || "Le modifiche si salvano da sole e il driver le vede subito.")} ${undo.length ? `<button class="btn w-auto" style="display:inline-flex;min-height:30px;margin-left:6px" data-act="undo">Annulla ultima</button>` : ""}</p>
+    <div class="panel"><label class="full">Titolo<input data-g="titolo" value="${esc(L.titolo)}"></label><label>Giorno<input type="date" data-g="data" value="${esc(L.data || "")}"></label>
+    <label>Driver<input data-g="driver" value="${esc(L.driver)}"></label><label>Orario partenza<input data-g="start.time" value="${esc(L.start.time)}" inputmode="numeric" placeholder="09:00"></label>
+    <label class="full">Indirizzo partenza (facoltativo)<input data-g="start.a" value="${esc(L.start.a)}"></label>
+    <label>Pausa pranzo dopo<select data-g="lunch.after"><option value="">Nessuna</option>${L.stops.map(s => `<option value="${esc(s.id)}"${s.id === L.lunch.after ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label>
+    <label>Durata pranzo (min)<input data-g="lunch.dur" value="${esc(L.lunch.dur)}" inputmode="numeric"></label>
+    <label class="full">Zona pranzo<input data-g="lunch.where" value="${esc(L.lunch.where)}"></label></div>`;
+  }
+  h += `<div class="top"><div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>
+    <div class="count">${n} / ${L.stops.length} tappe fatte</div><div class="prog"><i style="width:${L.stops.length ? n / L.stops.length * 100 : 0}%"></i></div></div>`;
+  if (edit) h += `<div class="tools"><button class="btn pri" data-act="doc" style="min-height:44px">+ Da documento (PDF o foto)</button></div><input type="file" id="docin" accept="application/pdf,image/*" multiple hidden>
+    <button class="add" data-act="add" data-i="-1">+ Aggiungi tappa${L.stops.length ? " all'inizio" : ""}</button>`;
+  h += `<ol>` + L.stops.map((s, i) => { const r = R[i], d = L.done[s.id], items = s.i || [];
+    const wl = s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
+    let x = `<li class="s${d ? " done" : ""}${driver ? "" : " mv"}" data-sid="${esc(s.id)}"><div class="t">${fmt(r.arr)}</div>${driver ? "" : `<span class="grip" aria-label="Tieni premuto per spostare" title="Trascina per spostare"><i></i><i></i><i></i><i></i><i></i><i></i></span>`}
+      <div class="n">${esc(s.n)} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a)}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
+      <div class="bar">${items.length ? `<details><summary>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (${items.length})</summary><ul>${items.map(v => `<li>${esc(v)}</li>`).join("")}</ul></details>` : "<span></span>"}
+      <div class="r">${s.p ? `<a href="tel:${esc(tel(s.p))}" aria-label="Chiama ${esc(s.p)}">${PH}<span class="lg">Chiama</span></a>` : "<span></span>"}<a href="${nav(s.a)}" target="_blank" rel="noopener" aria-label="Naviga">${NV}<span class="tx">Naviga</span></a>
+      <button class="ok" data-act="done" data-id="${esc(s.id)}">${d ? "✓ " + esc(d) : "Fatto"}</button></div></div>`;
+    if (edit) {
+      if (r.risk === "late") x += `<div class="flag late">Arriva alle ${fmt(r.arr)}, dopo la chiusura delle ${esc(s.close)}</div>`;
+      else if (r.risk === "tight") x += `<div class="flag tight">Solo ${r.c - r.arr} min prima della chiusura</div>`;
+      if (r.wait > 0) x += `<div class="flag wait">Attende ${r.wait} min l'apertura o l'orario fissato</div>`;
+      if (openForm === s.id) x += `<div class="form">
+        <label class="full">Nome<input data-f="n" value="${esc(s.n)}"></label>
+        <label class="full">Indirizzo<input data-f="a" value="${esc(s.a)}"></label>
+        <label>Telefono<input data-f="p" value="${esc(s.p)}" inputmode="tel"></label>
+        <label>Email<input data-f="e" value="${esc(s.e)}" inputmode="email"></label>
+        <label class="full">Note<input data-f="note" value="${esc(s.note)}" placeholder="es. citofono, n. ordine"></label>
+        <label>Non prima delle<input data-f="fixed" value="${esc(s.fixed)}" placeholder="es. 15:00"></label>
+        <label>Apre<input data-f="open" value="${esc(s.open)}" placeholder="es. 10:00"></label>
+        <label>Chiude<input data-f="close" value="${esc(s.close)}" placeholder="es. 13:00"></label>
+        <label>Carico (min)<input data-f="load" value="${esc(s.load)}" inputmode="numeric"></label>
+        <label>Tragitto per arrivare (min)<input data-f="travel" value="${esc(s.travel)}" inputmode="numeric"></label>
+        <label class="full">${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (una voce per riga)<textarea data-f="i">${esc(items.join("\n"))}</textarea></label>
+        <button class="btn pri full" data-act="close">Fatto</button></div>`;
+      x += `<div class="edbar"><button class="btn" data-act="up" data-i="${i}" aria-label="Sposta su">↑</button><button class="btn" data-act="down" data-i="${i}" aria-label="Sposta giù">↓</button>
+        <button class="btn" data-act="form" data-id="${esc(s.id)}">${openForm === s.id ? "Chiudi" : "Modifica"}</button>
+        ${confirmDel === s.id ? `<button class="btn del" data-act="del" data-i="${i}">Sì, elimina</button><button class="btn" data-act="nodel">No</button>` : `<button class="btn del" data-act="askdel" data-id="${esc(s.id)}">Elimina</button>`}
+        <span style="align-self:center;font-size:12px;color:var(--mute)">tragitto ${esc(s.travel)} min${s.est ? " (stima)" : s.gm ? " (Maps)" : ""} · carico ${esc(s.load)} min</span></div>`;
+    }
+    x += `</li>`;
+    if (r.lunch) x += `<li class="lunch">Pausa pranzo ${fmt(r.lunch[0])}–${fmt(r.lunch[1])}${L.lunch.where ? " · " + esc(L.lunch.where) : ""}</li>`;
+    if (edit) x += `<button class="add" data-act="add" data-i="${i}">+ Aggiungi tappa qui</button>`;
+    return x; }).join("") + `</ol>`;
+  if (!L.stops.length && !edit) h += `<div class="empty">Lista vuota${driver ? "" : ": premi “Modifica” per aggiungere le tappe"}.</div>`;
+  if (R.length) h += `<p class="ro">Fine giro prevista verso le ${fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15))}.${driver ? " La pagina si aggiorna da sola: le spunte arrivano subito al producer." : ""}</p>`;
+  if (!driver && L.stops.length) h += L.chiusa
+    ? `<div class="closed"><b><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:4px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Lista completata</b>${n < L.stops.length ? `<span>${L.stops.length - n} tappe non segnate dal driver</span>` : ""}<button class="btn w-auto" data-act="reopen">Riapri</button></div>`
+    : (n < L.stops.length ? (confirmDel === "CLOSE" ? `<div class="pair" style="margin-top:18px"><button class="btn" data-act="nodel">Annulla</button><button class="btn" data-act="close-list" style="background:var(--ok);color:#fff">Sì, è completata</button></div>`
+      : `<button class="btn closebtn" data-act="askclose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Segna lista come completata</button>`) : "");
+  if (!driver && L.tipo !== "riconsegna" && L.stops.length) { const rc = lists.find(x => x.da === L.id);
+    h += rc ? `<button class="btn rcbtn" data-act="open" data-id="${esc(rc.id)}">${NV}Apri le riconsegne</button>` : `<button class="btn rcbtn" data-act="mkrc">${NV}Crea la lista delle riconsegne</button>`; }
+  if (isOwner && edit) h += `<div class="tools" style="margin-top:24px">${confirmDel === "LIST" ? `<button class="btn del" data-act="dellist">Sì, elimina la lista</button><button class="btn" data-act="nodel">No</button>` : `<button class="btn del" data-act="askdellist">Elimina lista</button>`}</div>`;
+  if (modal === "doc") {
+    h += `<div class="modal" data-act="closemodal"><div style="max-height:86vh;overflow:auto"><h2 style="margin:0">Da documento</h2>
+      ${docState.busy ? `<p class="note" style="margin:0">Sto leggendo ${esc(docState.names)}…</p>` : docState.err ? `<p class="note" style="margin:0;color:var(--red)">${esc(docState.err)}</p>` :
+      `<p class="note" style="margin:0">${docState.found.length ? "Controlla e togli la spunta a quello che non serve: potrai correggere tutto dopo." : "Non ho trovato indirizzi nel documento."}</p>
+      ${docState.found.map((x, k) => `<label class="found"><input type="checkbox" data-k="${k}" ${x.sel ? "checked" : ""}><span><b>${esc(x.n)}</b><br>${esc(x.a)}${x.p ? " · " + esc(x.p) : ""}${x.e ? " · " + esc(x.e) : ""}${x.i && x.i.length ? `<br>${esc(x.i.join(", "))}` : ""}${x.open || x.close ? `<br>orari ${esc(x.open || "")}–${esc(x.close || "")}` : ""}${x.note ? `<br><i>${esc(x.note)}</i>` : ""}</span></label>`).join("")}
+      ${docState.found.length ? `<button class="btn pri" data-act="docadd" style="min-height:46px">Aggiungi alla lista</button>` : ""}`}
+      <button class="btn" data-act="closemodal" style="min-height:40px">${docState.busy ? "Annulla" : "Chiudi"}</button></div></div>`; }
+  if (modal === "team") {
+    h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Colleghi su questa lista</h2>
+      <p class="note" style="margin:0">Chi aggiungi la trova nelle sue liste quando entra con quell'email: la vedete e modificate entrambi, e a tutti e due arrivano i popup del driver.</p>
+      <div class="team"><div><b>${esc(L.ownerEmail || "")}</b> <span class="note">proprietario</span></div>${team.map(m => `<div>${esc(m)}${isOwner ? `<button class="btn w-auto" data-act="rmteam" data-em="${esc(m)}" aria-label="Togli ${esc(m)}">Togli</button>` : ""}</div>`).join("")}</div>
+      ${isOwner ? `<label>Email del collega<input id="tm" type="email" placeholder="nome@courage.it" autocomplete="off"></label>
+      <button class="btn pri" data-act="addteam" style="min-height:44px">Aggiungi</button><p class="note" id="tmerr" style="margin:0"></p>` : `<p class="note" style="margin:0">Solo il proprietario può aggiungere o togliere colleghi.</p>`}
+      <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>`; }
+  if (modal === "share") { const link = BASE + "?g=" + L.id;
+    h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Link per ${esc(L.driver || "il driver")}</h2>
+      <p class="note" style="margin:0">Il driver apre il link, vede il giro aggiornato e segna “Fatto”. Non serve nessun account. Chi ha il link può vedere la lista.</p>
+      <div class="link">${esc(link)}</div>
+      ${navigator.share ? `<button class="btn pri" data-act="sharenative" style="min-height:44px">Condividi…</button>` : ""}
+      <button class="btn${navigator.share ? "" : " pri"}" data-act="copy" style="min-height:44px">Copia link</button>
+      <a class="btn" href="https://wa.me/?text=${enc((L.titolo || "Giro") + " — " + giorno(L.data) + "\n" + link)}" target="_blank" rel="noopener" style="min-height:44px">Invia con WhatsApp</a>
+      <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>`; }
+  root.innerHTML = h;
+};
+
+const render = () => {
+  if (drag && drag.on) return;
+  const ae = document.activeElement;
+  if (ae && root.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae.dataset && (ae.dataset.f || ae.dataset.g)) { pendingRender = true; return; }
+  pendingRender = false;
+  if (DRIVER) return cur ? listView(cur, true) : null;
+  if (!user) return loginView();
+  if (curId) { cur = lists.find(L => L.id === curId) || cur; if (cur && cur.id === curId) return listView(cur, false); return root.innerHTML = header() + `<p class="sub">Apro la lista…</p>`; }
+  homeView();
+};
+document.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) render(); }, 0));
+
+// ---------- azioni ----------
+root.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act;
+  const L = cur;
+  switch (a) {
+    case "done": e.preventDefault(); return toggleDone(L, b.dataset.id);
+    case "logout": e.preventDefault(); await F.signOut(F.auth); try { location.href = location.pathname; } catch (er) {} return;
+    case "google": try { await F.signInWithPopup(F.auth, new F.GoogleAuthProvider()); } catch (er) {
+        if (/popup|cancel/i.test(er.code || "")) { try { await F.signInWithRedirect(F.auth, new F.GoogleAuthProvider()); } catch (e2) { $("lerr").textContent = e2.message; } }
+        else $("lerr").textContent = er.message; } return;
+    case "emaillink": { const em = $("em").value.trim(); if (!/.+@.+\..+/.test(em)) { $("lerr").textContent = "Scrivi un'email valida"; return; }
+        try { await F.sendSignInLinkToEmail(F.auth, em, { url: location.origin + location.pathname, handleCodeInApp: true });
+          localStorage.setItem("rc-email", em); localStorage.setItem("rc-email-sent", em); loginView(); }
+        catch (er) { $("lerr").textContent = er.message; } return; }
+    case "notif": try { await Notification.requestPermission(); } catch (er) {} return render();
+    case "newask": modal = "new"; return render();
+    case "new": { modal = ""; const tipo = b.dataset.tipo; const ref = await F.addDoc(F.collection(F.db, "liste"), { owner: user.uid, ownerEmail: user.email || "", ownerName: user.displayName || "", tipo, titolo: tipo === "riconsegna" ? "Riconsegne" : "Ritiri", data: oggi(), driver: "", start: { a: "", time: "09:00" }, lunch: { after: "", dur: 45, where: "" }, stops: [], done: {}, creato: F.serverTimestamp(), aggiornato: F.serverTimestamp() });
+        edit = true; return go(ref.id); }
+    case "open": edit = false; return go(b.dataset.id);
+    case "home": edit = false; return go(null);
+    case "mode": edit = !edit; openForm = null; confirmDel = null; status = ""; return render();
+    case "share": modal = "share"; return render();
+    case "closemodal": if (b.classList.contains("modal") && e.target !== b) return; modal = ""; return render();
+    case "copy": { const link = BASE + "?g=" + L.id; try { await navigator.clipboard.writeText(link); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il link", link); } return; }
+    case "sharenative": try { await navigator.share({ title: L.titolo, text: `${L.titolo} — ${giorno(L.data)}`, url: BASE + "?g=" + L.id }); } catch (er) {} return;
+    case "mkrc": { const c = JSON.parse(JSON.stringify(L)); delete c.id; c.stops.forEach(s => { delete s.est; });
+        const t = (L.titolo || "").replace(/^ritir[oi]\s*/i, "").trim();
+        const ref = await F.addDoc(F.collection(F.db, "liste"), { ...c, owner: user.uid, tipo: "riconsegna", da: L.id, ownerEmail: user.email || "", ownerName: user.displayName || "", team: [...new Set((L.team || []).concat(L.ownerEmail ? [L.ownerEmail.toLowerCase()] : []))].filter(x => x !== (user.email || "").toLowerCase()), titolo: "Riconsegne" + (t ? " " + t : ""), data: "", done: {}, creato: F.serverTimestamp(), aggiornato: F.serverTimestamp() });
+        edit = true; status = "Riconsegne create dal ritiro: togli, modifica o aggiungi le tappe e imposta il giorno."; return go(ref.id, true); }
+    case "team": modal = "team"; return render();
+    case "gmaps": return mapsTimes(L);
+    case "doc": $("docin").value = ""; $("docin").click(); return;
+    case "docadd": { snap(); const add = docState.found.filter(x => x.sel).map(x => ({ id: uid(), n: x.n || "Tappa", a: x.a || "", p: x.p || "", e: x.e || "", note: x.note || "", i: x.i || [], open: x.open || "", close: x.close || "", fixed: "", load: 15, travel: null, lat: null, lng: null }));
+        L.stops.push(...add); modal = ""; render(); save();
+        for (const s of add) await geocode(s); L.stops.forEach(s => { if (s.est) s.travel = null; }); render(); save(); return; }
+    case "addteam": { const inp = $("tm"), em = (inp.value || "").trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $("tmerr").textContent = "Scrivi un'email valida"; return; }
+        if (em === (user.email || "").toLowerCase()) { $("tmerr").textContent = "Questa è la tua email"; return; }
+        const team = [...new Set((L.team || []).concat(em))]; L.team = team;
+        try { await F.updateDoc(F.doc(F.db, "liste", L.id), { team }); } catch (er) { $("tmerr").textContent = er.message; return; }
+        return render(); }
+    case "rmteam": { const team = (L.team || []).filter(x => x !== b.dataset.em); L.team = team;
+        await F.updateDoc(F.doc(F.db, "liste", L.id), { team }); return render(); }
+    case "askclose": confirmDel = "CLOSE"; return render();
+    case "close-list": confirmDel = null; L.chiusa = true; render(); try { await F.updateDoc(F.doc(F.db, "liste", L.id), { chiusa: true }); } catch (er) { pop("Non salvato", er.message, "undo"); } return;
+    case "reopen": L.chiusa = false; render(); try { await F.updateDoc(F.doc(F.db, "liste", L.id), { chiusa: false }); } catch (er) { pop("Non salvato", er.message, "undo"); } return;
+    case "askdellist": confirmDel = "LIST"; return render();
+    case "dellist": await F.deleteDoc(F.doc(F.db, "liste", L.id)); edit = false; return go(null);
+    case "undo": if (undo.length) { const u = JSON.parse(undo.pop()); FIELDS.forEach(f => L[f] = u[f]); render(); save(); } return;
+    case "add": { snap(); const i = +b.dataset.i, s = { id: uid(), n: "Nuova tappa", a: "", p: "", i: [], open: "", close: "", fixed: "", load: 15, travel: null, lat: null, lng: null };
+        L.stops.splice(i + 1, 0, s); if (L.stops[i + 2]) L.stops[i + 2].travel = null; openForm = s.id; render(); save(); return; }
+    case "form": openForm = openForm === b.dataset.id ? null : b.dataset.id; return render();
+    case "close": openForm = null; return render();
+    case "up": case "down": { const i = +b.dataset.i, j = a === "up" ? i - 1 : i + 1; if (j < 0 || j >= L.stops.length) return;
+        snap(); [L.stops[i], L.stops[j]] = [L.stops[j], L.stops[i]];
+        [i, j, i + 1, j + 1].forEach(k => { if (L.stops[k]) L.stops[k].travel = null; }); render(); save(); return; }
+    case "askdel": confirmDel = b.dataset.id; return render();
+    case "nodel": confirmDel = null; return render();
+    case "del": { snap(); const i = +b.dataset.i, gone = L.stops.splice(i, 1)[0]; if (L.stops[i]) L.stops[i].travel = null;
+        if (L.lunch.after === gone.id) L.lunch.after = ""; confirmDel = null; render(); save(); return; }
+  }
+});
+
+// ---------- lettura documenti con Gemini (Firebase AI Logic) ----------
+const MODELS = window.RC_MODELS || ["gemini-3.6-flash", "gemini-3-flash", "gemini-2.5-flash"];
+const toPart = f => new Promise((ok, ko) => {
+  const r = new FileReader(); r.onerror = () => ko(new Error("File non leggibile"));
+  if (f.type.startsWith("image/")) {
+    r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1800 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      ok({ inlineData: { mimeType: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1] } }); }; im.onerror = () => ko(new Error("Immagine non leggibile")); im.src = r.result; };
+  } else r.onload = () => ok({ inlineData: { mimeType: f.type || "application/pdf", data: String(r.result).split(",")[1] } });
+  r.readAsDataURL(f); });
+const readDocs = async (files, tipo) => {
+  if (window.RC_FAKE_AI) return window.RC_FAKE_AI(files);
+  const parts = await Promise.all([...files].map(toPart));
+  const S = F.Schema, schema = S.object({ properties: { tappe: S.array({ items: S.object({ properties: {
+    n: S.string({ description: "nome del fornitore, negozio o persona" }), a: S.string({ description: "indirizzo completo con città" }),
+    p: S.string({ description: "telefono" }), e: S.string({ description: "email" }), i: S.array({ items: S.string(), description: "oggetti da " + (tipo === "riconsegna" ? "riconsegnare" : "ritirare") }),
+    open: S.string({ description: "apertura HH:MM" }), close: S.string({ description: "chiusura HH:MM" }), note: S.string({ description: "numero ordine, citofono, referente o altre indicazioni utili al driver" }) },
+    optionalProperties: ["p", "e", "i", "open", "close", "note"] }) }) } });
+  const prompt = `Sei l'assistente di un producer video a Milano. Dal documento (ordine, preventivo, conferma noleggio, mail o foto) estrai le tappe per il driver che deve fare ${tipo === "riconsegna" ? "le riconsegne" : "i ritiri"}: per ogni indirizzo dove andare, nome, indirizzo completo, telefono, email, oggetti, orari e note utili. Ignora l'indirizzo di fatturazione e quello del cliente (Courage) se non è un luogo dove andare. Non inventare dati: lascia vuoto ciò che manca. Scrivi in italiano.`;
+  const ai = F.getAI(F.app, { backend: new F.GoogleAIBackend() }); let last;
+  for (const m of MODELS) {
+    try { const model = F.getGenerativeModel(ai, { model: m, generationConfig: { responseMimeType: "application/json", responseSchema: schema } });
+      const r = await model.generateContent([prompt, ...parts]); const j = JSON.parse(r.response.text()); window.RC_MODELS = [m]; return j.tappe || []; }
+    catch (e) { last = e; if (!/not found|404|unsupported|not supported/i.test(e.message || "")) break; }
+  }
+  throw last;
+};
+root.addEventListener("change", async e => {
+  if (e.target.id !== "docin" || !e.target.files.length) return;
+  const files = [...e.target.files]; Object.assign(docState, { busy: true, err: "", found: [], names: files.map(f => f.name).join(", ") }); modal = "doc"; render();
+  try { docState.found = (await readDocs(files, cur.tipo)).map(x => ({ ...x, sel: true })); }
+  catch (er) { docState.err = /AI Logic|firebasevertexai|PERMISSION|403|API has not been used/i.test(er.message || "") ? "La lettura dei documenti non è ancora attiva su Firebase (AI Logic → Inizia → Gemini Developer API)." : "Non sono riuscito a leggere il documento: " + (er.message || er); }
+  docState.busy = false; if (modal === "doc") render();
+});
+root.addEventListener("toggle", e => { const d = e.target; if (d.dataset && d.dataset.sec) try { localStorage.setItem("rc-sec-" + d.dataset.sec, d.open ? "1" : "0"); } catch (er) {} }, true);
+root.addEventListener("click", e => { const c = e.target.closest(".found input"); if (c) docState.found[+c.dataset.k].sel = c.checked; });
+
+// ---------- tempi reali con Google Maps (Routes API, traffico all'ora prevista) ----------
+const routeMin = async (from, to, when) => {
+  if (window.RC_FAKE_MAPS) return window.RC_FAKE_MAPS(from, to, when);
+  const key = (window.FIREBASE_CONFIG || {}).mapsKey; if (!key) throw new Error("Manca la chiave di Google Maps");
+  const body = { origin: { address: from }, destination: { address: to }, travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE", languageCode: "it", regionCode: "IT" };
+  if (when && when > Date.now() + 60000) body.departureTime = new Date(when).toISOString();
+  const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "routes.duration" }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || "Google Maps non risponde");
+  const d = j.routes && j.routes[0] && j.routes[0].duration; if (!d) throw new Error(`Percorso non trovato: ${to}`);
+  return Math.max(1, Math.round(parseInt(d) / 60));
+};
+const mapsTimes = async L => {
+  mapsBusy = true; mapsMsg = "Calcolo i tragitti con Google Maps…"; render(); snap();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(L.data || ""), day = m ? [+m[1], +m[2] - 1, +m[3]] : null;
+  try {
+    for (let i = 0; i < L.stops.length; i++) {
+      const s = L.stops[i], prev = i ? L.stops[i - 1].a : L.start.a; if (!prev || !s.a) { if (!i && !L.start.a) { s.travel = 0; delete s.est; } continue; }
+      const R = compute(L), dep = i ? R[i - 1].arr + (+L.stops[i - 1].load || 15) + (R[i - 1].lunch ? +L.lunch.dur || 0 : 0) : toM(L.start.time) ?? 540;
+      const when = day ? new Date(day[0], day[1], day[2], Math.floor(dep / 60), dep % 60).getTime() : null;
+      s.travel = await routeMin(prev, s.a, when); delete s.est; s.gm = true;
+      mapsMsg = `Google Maps: ${i + 1} di ${L.stops.length}…`; render();
+    }
+    mapsMsg = "Tempi aggiornati con Google Maps (traffico all'ora prevista).";
+  } catch (e) { mapsMsg = "Google Maps: " + e.message; }
+  mapsBusy = false; render(); save(); clearTimeout(mapsT); mapsT = setTimeout(() => { mapsMsg = ""; render(); }, 10000);
+};
+
+// ---------- tieni premuto e trascina per spostare una tappa (solo producer) ----------
+const drag = { t: null, t0: null, el: null, x: 0, y: 0, cy: 0, sy: 0, on: false, scr: null, to: -1, line: null };
+const cards = () => [...root.querySelectorAll("li.s[data-sid]")];
+const dragEnd = commit => {
+  clearTimeout(drag.t); clearTimeout(drag.t0); clearInterval(drag.scr);
+  const el = drag.el; if (el) el.classList.remove("pressing");
+  if (!drag.on) { drag.el = null; return; }
+  drag.on = false; drag.el = null; if (drag.line) { drag.line.remove(); drag.line = null; }
+  el.classList.remove("dragging"); el.style.transform = ""; document.body.classList.remove("dragmode");
+  const L = cur; if (!commit || !L) return render();
+  const ids = L.stops.map(x => x.id), from = ids.indexOf(el.dataset.sid); let to = drag.to;
+  if (from < 0 || to < 0 || to === from || to === from + 1) return render();
+  snap(); const prevOf = {}; L.stops.forEach((x, i) => prevOf[x.id] = i ? L.stops[i - 1].id : null);
+  const [m] = L.stops.splice(from, 1); if (to > from) to--; L.stops.splice(to, 0, m);
+  L.stops.forEach((x, i) => { if ((i ? L.stops[i - 1].id : null) !== prevOf[x.id]) { x.travel = null; delete x.gm; } });
+  if (L.stops[0] && !L.start.a) { L.stops[0].travel = 0; delete L.stops[0].est; }
+  render(); save();
+  try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+};
+const dragMove = () => {
+  const el = drag.el; el.style.transform = `translateY(${drag.cy - drag.y + (scrollY - drag.sy)}px) scale(1.02)`;
+  const list = cards(), others = list.filter(x => x !== el);
+  let to = list.length;
+  for (const it of others) { const r = it.getBoundingClientRect(); if (drag.cy < r.top + r.height / 2) { to = list.indexOf(it); break; } }
+  if (to === drag.to) return; drag.to = to;
+  if (!drag.line) { drag.line = document.createElement("li"); drag.line.className = "dropline"; }
+  const fromI = list.indexOf(el), same = to === fromI || to === fromI + 1;
+  drag.line.classList.toggle("same", same);
+  if (to < list.length) list[to].before(drag.line); else list[list.length - 1].after(drag.line);
+  try { navigator.vibrate && navigator.vibrate(5); } catch (e) {}
+};
+root.addEventListener("pointerdown", e => {
+  const li = e.target.closest("li.s.mv"); if (!li || DRIVER || e.button > 0 || e.target.closest("a,button,input,textarea,select,summary,label,.form")) return;
+  drag.el = li; drag.x = e.clientX; drag.y = drag.cy = e.clientY; drag.to = -1;
+  const quick = !!e.target.closest(".grip"); if (quick) e.preventDefault();
+  drag.t0 = setTimeout(() => li.classList.add("pressing"), quick ? 0 : 120);
+  drag.t = setTimeout(() => {
+    if (!drag.el) return; drag.on = true; drag.sy = scrollY; li.classList.remove("pressing"); li.classList.add("dragging"); document.body.classList.add("dragmode");
+    try { navigator.vibrate && navigator.vibrate(30); } catch (er) {}
+    dragMove();
+    drag.scr = setInterval(() => { const h = innerHeight; if (drag.cy < 80) { scrollBy(0, -14); dragMove(); } else if (drag.cy > h - 80) { scrollBy(0, 14); dragMove(); } }, 30);
+  }, quick ? 60 : 320);
+});
+addEventListener("pointermove", e => {
+  if (!drag.el) return;
+  if (!drag.on) { if (Math.abs(e.clientX - drag.x) > 10 || Math.abs(e.clientY - drag.y) > 10) dragEnd(false); return; }
+  e.preventDefault(); drag.cy = e.clientY; dragMove();
+}, { passive: false });
+addEventListener("touchmove", e => { if (drag.on) e.preventDefault(); }, { passive: false });
+addEventListener("pointerup", () => { if (drag.el) dragEnd(true); });
+addEventListener("pointercancel", () => { if (drag.el) dragEnd(drag.on); });
+addEventListener("contextmenu", e => { if (drag.el || e.target.closest("li.s.mv")) e.preventDefault(); });
+
+const setPath = (o, p, v) => { const k = p.split("."); let x = o; while (k.length > 1) x = x[k.shift()]; x[k[0]] = v; };
+root.addEventListener("input", e => {
+  const t = e.target, L = cur; if (!L || !edit) return;
+  if (t.dataset.g) { setPath(L, t.dataset.g, t.dataset.g === "lunch.dur" ? (+t.value || 0) : t.value); if (t.dataset.g === "start.a") { L.start.lat = null; L.start.lng = null; if (L.stops[0]) L.stops[0].travel = null; } save(); }
+  if (t.dataset.f) { const s = L.stops.find(x => x.id === openForm); if (!s) return; const f = t.dataset.f;
+    if (f === "i") s.i = t.value.split("\n").map(x => x.trim()).filter(Boolean);
+    else if (f === "load") s.load = +t.value || 0;
+    else if (f === "travel") { s.travel = t.value === "" ? null : (+t.value || 0); delete s.est; delete s.gm; }
+    else s[f] = t.value;
+    if (f === "a") { s.lat = null; s.lng = null; s._geo = true; }
+    save(); }
+});
+root.addEventListener("change", async e => {
+  const t = e.target, L = cur; if (!L || !edit || (!t.dataset.f && !t.dataset.g)) return;
+  if (t.dataset.g === "start.a" && L.start.a) { await geocode(L.start); }
+  if (t.dataset.f === "a") { const s = L.stops.find(x => x.id === openForm); if (s && s._geo) { delete s._geo; if (s.gm) { delete s.gm; s.travel = null; } await geocode(s);
+      const i = L.stops.indexOf(s); if (s.est || s.travel == null) s.travel = null; if (L.stops[i + 1] && L.stops[i + 1].est) L.stops[i + 1].travel = null; } }
+  if (t.dataset.f !== "travel") L.stops.forEach(s => { if (s.est) s.travel = null; });
+  pendingRender = false; setTimeout(render, 0); save();
+});
+
+// ---------- navigazione ----------
+const go = (id, keep) => { curId = id; cur = id ? lists.find(L => L.id === id) || null : null; undo = []; openForm = null; confirmDel = null; modal = ""; if (!keep) status = "";
+  const u = new URL(location.href); if (id) u.searchParams.set("l", id); else u.searchParams.delete("l"); try { history.pushState({}, "", u); } catch (e) {} render(); try { window.scrollTo(0, 0); } catch (e) {} };
+window.addEventListener("popstate", () => { curId = new URLSearchParams(location.search).get("l"); cur = lists.find(L => L.id === curId) || null; edit = false; render(); });
+
+// ---------- avvio ----------
+if (DRIVER) {
+  F.onSnapshot(F.doc(F.db, "liste", DRIVER), d => {
+    if (!d.exists()) { root.innerHTML = `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b></div><div class="empty">Questa lista non esiste più. Chiedi un nuovo link al producer.</div>`; return; }
+    cur = norm({ id: d.id, ...d.data() }); render();
+  }, er => { root.innerHTML = `<div class="empty">Impossibile aprire la lista: ${esc(er.message)}</div>`; });
+  return;
+}
+
+let unsub = null;
+(async () => {
+  try {
+    if (F.isSignInWithEmailLink(F.auth, location.href)) {
+      let em = localStorage.getItem("rc-email") || prompt("Conferma la tua email per entrare");
+      if (em) { await F.signInWithEmailLink(F.auth, em, location.href); localStorage.removeItem("rc-email-sent"); }
+      history.replaceState({}, "", location.pathname);
+    }
+    await F.getRedirectResult(F.auth);
+  } catch (e) { console.warn(e); }
+})();
+F.onAuthStateChanged(F.auth, u => {
+  user = u; if (unsub) { unsub(); unsub = null; } lists = [];
+  if (!u) return render();
+  render();
+  const parts = { own: [], team: [] }, mail = (u.email || "").toLowerCase();
+  const onSnap = key => qsnap => {
+    parts[key] = qsnap.docs.map(d => norm({ id: d.id, ...d.data() }));
+    const seenId = new Set(); lists = parts.own.concat(parts.team).filter(L => !seenId.has(L.id) && seenId.add(L.id));
+    lists.forEach(watchDone);
+    if (curId) { const fresh = lists.find(L => L.id === curId);
+      if (fresh && cur && cur.id === curId && (dirty || qsnap.metadata.hasPendingWrites)) { cur.done = fresh.done; cur.team = fresh.team; cur.chiusa = fresh.chiusa; lists[lists.indexOf(fresh)] = cur; }
+      else cur = fresh || null; }
+    render(); };
+  const err = er => { root.innerHTML = header() + `<div class="empty">Errore nel leggere le liste: ${esc(er.message)}</div>`; };
+  const u1 = F.onSnapshot(F.query(F.collection(F.db, "liste"), F.where("owner", "==", u.uid)), onSnap("own"), err);
+  const u2 = mail ? F.onSnapshot(F.query(F.collection(F.db, "liste"), F.where("team", "array-contains", mail)), onSnap("team"), err) : () => {};
+  unsub = () => { u1(); u2(); };
+});
+})();

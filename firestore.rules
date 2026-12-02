@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function email() { return signed() && request.auth.token.email != null && request.auth.token.email_verified == true ? request.auth.token.email.lower() : ''; }
+    function owner() { return signed() && resource.data.owner == request.auth.uid; }
+    function member() { return email() != '' && email() in resource.data.get('team', []); }
+    match /liste/{id} {
+      // chi ha il link (id casuale) può leggere la lista: serve al driver
+      allow get: if true;
+      // ogni producer vede le sue liste e quelle condivise con lui
+      allow list: if owner() || member();
+      allow create: if signed() && request.resource.data.owner == request.auth.uid;
+      allow update: if (owner() && request.resource.data.owner == resource.data.owner)
+                    // il collega modifica tutto tranne proprietario e colleghi
+                    || (member() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'team', 'ownerEmail']))
+                    // il driver tocca solo le spunte
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
+      allow delete: if owner();
+    }
+  }
+}

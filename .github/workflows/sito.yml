@@ -1,0 +1,38 @@
+# Pubblica l'app su https://<progetto>.web.app ogni volta che cambia.
+name: Sito Ritiri & Consegne
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', '*.js', '*.png', 'manifest.webmanifest', 'firebase.json', '.github/**']
+  workflow_dispatch:
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Prepara il sito
+        run: |
+          mkdir -p public
+          cp index.html app.js config.js fb.js *.png manifest.webmanifest public/
+      - name: Chiave di servizio
+        env:
+          SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          if [ -z "$SA" ]; then echo "Manca il secret FIREBASE_SA"; exit 1; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "PID=$(node -e "console.log(require('$RUNNER_TEMP/sa.json').project_id)")" >> $GITHUB_ENV
+      - name: Sito e accessi
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          npm install --no-save google-auth-library@9 >/dev/null
+          node .github/scripts/sito.mjs
+          node .github/scripts/domini.mjs
+          node .github/scripts/regole.mjs
+      - name: Pubblica
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx -y firebase-tools@latest deploy --only hosting --project "$PID" --non-interactive
