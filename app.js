@@ -186,12 +186,16 @@ const listView = (L, driver) => {
   if (!driver) h += `<div class="pair"><button class="btn" data-act="team">${isOwner ? (team.length ? `Colleghi (${team.length})` : "Condividi con un collega") : `Colleghi (${team.length + 1})`}</button><button class="btn pri" data-act="share">Condividi al driver</button></div>`;
   if (edit) {
     h += `<p class="status">${esc(status || "Le modifiche si salvano da sole e il driver le vede subito.")} ${undo.length ? `<button class="btn w-auto" style="display:inline-flex;min-height:30px;margin-left:6px" data-act="undo">Annulla ultima</button>` : ""}</p>
-    <div class="panel"><label class="full">Titolo<input data-g="titolo" value="${esc(L.titolo)}"></label><label>Giorno<input type="date" data-g="data" value="${esc(L.data || "")}"></label>
-    <label>Driver<input data-g="driver" value="${esc(L.driver)}"></label><label>Orario partenza<input data-g="start.time" value="${esc(L.start.time)}" inputmode="numeric" placeholder="09:00"></label>
-    <label class="full">Indirizzo partenza (facoltativo)<input data-g="start.a" value="${esc(L.start.a)}"></label>
-    <label>Pausa pranzo dopo<select data-g="lunch.after"><option value="">Nessuna</option>${L.stops.map(s => `<option value="${esc(s.id)}"${s.id === L.lunch.after ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label>
-    <label>Durata pranzo (min)<input data-g="lunch.dur" value="${esc(L.lunch.dur)}" inputmode="numeric"></label>
-    <label class="full">Zona pranzo<input data-g="lunch.where" value="${esc(L.lunch.where)}"></label></div>`;
+    <div class="panel">
+      <label class="full">Titolo<input data-g="titolo" value="${esc(L.titolo)}"></label>
+      <label>Giorno<input type="date" data-g="data" value="${esc(L.data || "")}"></label>
+      <label>Driver<input data-g="driver" value="${esc(L.driver)}" placeholder="Nome"></label>
+      <label>Partenza<input type="time" data-g="start.time" value="${esc(L.start.time)}" step="300"></label>
+      <label>Fine giro<div class="ro-field">${R.length ? fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15)) : "—"}</div></label>
+      <label class="full"><span>Indirizzo di partenza <span class="opt">· facoltativo</span></span><input data-g="start.a" value="${esc(L.start.a)}" placeholder="Se vuoto, si parte dalla prima tappa"></label>
+      <label>Pausa pranzo dopo<select data-g="lunch.after"><option value="">Nessuna</option>${L.stops.map(s => `<option value="${esc(s.id)}"${s.id === L.lunch.after ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label>
+      <label>Durata pausa<select data-g="lunch.dur">${[30, 45, 60, 75, 90].map(m => `<option value="${m}"${+L.lunch.dur === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
+    </div>`;
   }
   h += `<div class="top"><div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>
     <div class="count">${n} / ${L.stops.length} tappe fatte</div><div class="prog"><i style="width:${L.stops.length ? n / L.stops.length * 100 : 0}%"></i></div></div>`;
@@ -227,7 +231,7 @@ const listView = (L, driver) => {
         <span style="align-self:center;font-size:12px;color:var(--mute)">tragitto ${esc(s.travel)} min${s.est ? " (stima)" : s.gm ? " (Maps)" : ""} · carico ${esc(s.load)} min</span></div>`;
     }
     x += `</li>`;
-    if (r.lunch) x += `<li class="lunch">Pausa pranzo ${fmt(r.lunch[0])}–${fmt(r.lunch[1])}${L.lunch.where ? " · " + esc(L.lunch.where) : ""}</li>`;
+    if (r.lunch) x += `<li class="lunch">Pausa pranzo ${fmt(r.lunch[0])}–${fmt(r.lunch[1])}${L.lunch.where ? " · " + esc(L.lunch.where) : (L.stops.find(x => x.id === L.lunch.after) ? " · in zona " + esc(L.stops.find(x => x.id === L.lunch.after).n) : "")}</li>`;
     if (edit) x += `<button class="add" data-act="add" data-i="${i}">+ Aggiungi tappa qui</button>`;
     return x; }).join("") + `</ol>`;
   if (!L.stops.length && !edit) h += `<div class="empty">Lista vuota${driver ? "" : ": premi “Modifica” per aggiungere le tappe"}.</div>`;
