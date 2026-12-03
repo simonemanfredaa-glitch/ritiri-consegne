@@ -215,8 +215,8 @@ const listView = (L, driver) => {
   }
   h += `<div class="top"><div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>
     <div class="count">${n} / ${L.stops.length} tappe fatte</div><div class="prog"><i style="width:${L.stops.length ? n / L.stops.length * 100 : 0}%"></i></div></div>`;
-  if (edit) h += `<div class="tools"><button class="btn pri" data-act="doc" style="min-height:44px">+ Da documento (PDF o foto)</button></div><input type="file" id="docin" accept="application/pdf,image/*" multiple hidden>`;
-  if (!driver) h += `<div class="addrow"><button class="addstop" data-act="add" data-i="${L.stops.length - 1}"><span>+</span> Aggiungi tappa</button></div>`;
+  if (!driver) h += `<input type="file" id="docin" accept="application/pdf,image/*" multiple hidden>`;
+  if (!driver) h += `<div class="addrow"><button class="addstop" data-act="addask"><span>+</span> Aggiungi tappa</button></div>`;
   h += `<ol>` + L.stops.map((s, i) => { const r = R[i], d = L.done[s.id], items = s.i || [];
     const wl = s.by ? `entro ${s.by}` : s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
     let x = `<li class="s${d ? " done" : ""}${driver ? "" : " mv"}" data-sid="${esc(s.id)}"><div class="t">${fmt(r.arr)}</div>${driver ? "" : `<span class="grip" aria-label="Tieni premuto per spostare" title="Trascina per spostare"><i></i><i></i><i></i><i></i><i></i><i></i></span>`}
@@ -248,6 +248,10 @@ const listView = (L, driver) => {
       ${docState.found.map((x, k) => `<label class="found"><input type="checkbox" data-k="${k}" ${x.sel ? "checked" : ""}><span><b>${esc(x.n)}</b><br>${esc(x.a)}${x.p ? " · " + esc(x.p) : ""}${x.e ? " · " + esc(x.e) : ""}${x.i && x.i.length ? `<br>${esc(x.i.join(", "))}` : ""}${x.open || x.close ? `<br>orari ${esc(x.open || "")}–${esc(x.close || "")}` : ""}${x.note ? `<br><i>${esc(x.note)}</i>` : ""}</span></label>`).join("")}
       ${docState.found.length ? `<button class="btn pri" data-act="docadd" style="min-height:46px">Aggiungi alla lista</button>` : ""}`}
       <button class="btn" data-act="closemodal" style="min-height:40px">${docState.busy ? "Annulla" : "Chiudi"}</button></div></div>`; }
+  if (modal === "addask") h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Aggiungi tappa</h2>
+      <button class="btn pri" data-act="add" data-i="${L.stops.length - 1}" style="min-height:50px;font-size:15px">✎ Scrivi a mano</button>
+      <button class="btn" data-act="doc" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">📄 Da foto o documento</button>
+      <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>`;
   if (modal === "stop") { const st = L.stops.find(x => x.id === openForm);
     if (st) h += `<div class="modal" data-act="closemodal"><div class="sheet"><div class="sheethead"><b>Tappa ${L.stops.indexOf(st) + 1}</b><button class="x" data-act="closestop" aria-label="Chiudi">✕</button></div>${stopForm(L, st)}</div></div>`; }
   if (modal === "team") {
@@ -303,6 +307,7 @@ root.addEventListener("click", async e => {
     case "mode": edit = !edit; openForm = null; confirmDel = null; status = ""; return render();
     case "share": modal = "share"; return render();
     case "closemodal": if (b.classList.contains("modal") && e.target !== b) return; modal = ""; openForm = null; confirmDel = null; return render();
+    case "addask": modal = "addask"; return render();
     case "closestop": modal = ""; openForm = null; confirmDel = null; return render();
     case "openstop": openForm = b.dataset.sid; confirmDel = null; modal = "stop"; return render();
     case "delstop": { snap(); const k = L.stops.findIndex(x => x.id === b.dataset.id); if (k < 0) return; const gone = L.stops.splice(k, 1)[0]; if (L.stops[k]) L.stops[k].travel = null;
@@ -318,7 +323,7 @@ root.addEventListener("click", async e => {
     case "copytopic": try { await navigator.clipboard.writeText(myTopic); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il codice", myTopic); } return;
     case "testntfy": ring([await ensureTopic()], "✓ Prova riuscita", "Da ora ricevi qui gli avvisi del driver", "white_check_mark"); b.textContent = "Inviata: controlla il telefono"; return;
     case "gmaps": return mapsTimes(L);
-    case "doc": $("docin").value = ""; $("docin").click(); return;
+    case "doc": modal = ""; render(); $("docin").value = ""; $("docin").click(); return;
     case "docadd": { snap(); const add = docState.found.filter(x => x.sel).map(x => ({ id: uid(), n: x.n || "Tappa", a: x.a || "", p: x.p || "", e: x.e || "", note: x.note || "", i: x.i || [], open: x.open || "", close: x.close || "", fixed: "", load: 15, travel: null, lat: null, lng: null }));
         L.stops.push(...add); modal = ""; render(); save();
         for (const s of add) await geocode(s); L.stops.forEach(s => { if (s.est) s.travel = null; }); render(); save(); return; }
