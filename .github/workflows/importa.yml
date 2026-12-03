@@ -1,0 +1,29 @@
+# Carica una lista già pronta (file JSON del repo) nell'account di un producer.
+name: Importa lista
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: Email con cui il producer entra nell'app
+        required: true
+      file:
+        description: File JSON della lista
+        default: seed-riconsegne-0312.json
+jobs:
+  importa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Importa
+        env:
+          SA: ${{ secrets.FIREBASE_SA }}
+          EMAIL: ${{ inputs.email }}
+          FILE: ${{ inputs.file }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npm install --no-save firebase-admin@13 >/dev/null
+          node .github/scripts/importa.mjs
