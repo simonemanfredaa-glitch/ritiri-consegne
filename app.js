@@ -50,7 +50,7 @@ const pop = (k, v, cls = "") => {
   const el = document.createElement("div"); el.className = "pop " + cls;
   el.innerHTML = `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="x">Tocca per chiudere</div>`;
   el.onclick = () => el.remove(); $("pop").prepend(el);
-  setTimeout(() => el.remove(), 60000);
+  setTimeout(() => el.remove(), 20000);
   try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
 };
 const notify = (title, body) => {
