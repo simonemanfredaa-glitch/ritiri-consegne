@@ -35,7 +35,7 @@ const norm = L => { L.stops = L.stops || []; L.done = L.done || {}; L.start = L.
 const compute = L => { let t = toM(L.start.time) ?? 540, prev = L.start; const rows = [];
   L.stops.forEach(s => {
     if (s.travel == null || s.travel === "") { s.travel = est(prev, s); s.est = true; }
-    t += +s.travel || 0; const o = toM(s.open), f = toM(s.fixed), c = toM(s.close); let wait = 0;
+    t += +s.travel || 0; const o = toM(s.open), f = toM(s.fixed), cs = [toM(s.close), toM(s.by)].filter(v => v != null), c = cs.length ? Math.min(...cs) : null; let wait = 0;
     const lim = Math.max(o ?? 0, f ?? 0); if (t < lim) { wait = lim - t; t = lim; }
     const arr = t; let risk = null; if (c != null) { if (arr > c) risk = "late"; else if (c - arr < 15) risk = "tight"; }
     t += +s.load || 15; const row = { arr, risk, wait, c };
@@ -202,29 +202,30 @@ const listView = (L, driver) => {
   if (edit) h += `<div class="tools"><button class="btn pri" data-act="doc" style="min-height:44px">+ Da documento (PDF o foto)</button></div><input type="file" id="docin" accept="application/pdf,image/*" multiple hidden>
     <button class="add" data-act="add" data-i="-1">+ Aggiungi tappa${L.stops.length ? " all'inizio" : ""}</button>`;
   h += `<ol>` + L.stops.map((s, i) => { const r = R[i], d = L.done[s.id], items = s.i || [];
-    const wl = s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
+    const wl = s.by ? `entro ${s.by}` : s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
     let x = `<li class="s${d ? " done" : ""}${driver ? "" : " mv"}" data-sid="${esc(s.id)}"><div class="t">${fmt(r.arr)}</div>${driver ? "" : `<span class="grip" aria-label="Tieni premuto per spostare" title="Trascina per spostare"><i></i><i></i><i></i><i></i><i></i><i></i></span>`}
       <div class="n">${esc(s.n)} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a)}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
       <div class="bar">${items.length ? `<details><summary>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (${items.length})</summary><ul>${items.map(v => `<li>${esc(v)}</li>`).join("")}</ul></details>` : "<span></span>"}
       <div class="r">${s.p ? `<a href="tel:${esc(tel(s.p))}" aria-label="Chiama ${esc(s.p)}">${PH}<span class="lg">Chiama</span></a>` : "<span></span>"}<a href="${nav(s.a)}" target="_blank" rel="noopener" aria-label="Naviga">${NV}<span class="tx">Naviga</span></a>
       <button class="ok" data-act="done" data-id="${esc(s.id)}">${d ? "✓ " + esc(d) : "Fatto"}</button></div></div>`;
     if (edit) {
-      if (r.risk === "late") x += `<div class="flag late">Arriva alle ${fmt(r.arr)}, dopo la chiusura delle ${esc(s.close)}</div>`;
+      if (r.risk === "late") x += `<div class="flag late">Arriva alle ${fmt(r.arr)}, oltre il limite delle ${fmt(r.c)}</div>`;
       else if (r.risk === "tight") x += `<div class="flag tight">Solo ${r.c - r.arr} min prima della chiusura</div>`;
       if (r.wait > 0) x += `<div class="flag wait">Attende ${r.wait} min l'apertura o l'orario fissato</div>`;
-      if (openForm === s.id) x += `<div class="form">
+      if (openForm === s.id) x += `<div class="form panel">
         <label class="full">Nome<input data-f="n" value="${esc(s.n)}"></label>
         <label class="full">Indirizzo<input data-f="a" value="${esc(s.a)}"></label>
+        <label class="full"><span>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} <span class="opt">· una voce per riga</span></span><textarea data-f="i">${esc(items.join("\n"))}</textarea></label>
         <label>Telefono<input data-f="p" value="${esc(s.p)}" inputmode="tel"></label>
         <label>Email<input data-f="e" value="${esc(s.e)}" inputmode="email"></label>
+        <label>Apre<input type="time" data-f="open" value="${esc(s.open)}" step="300"></label>
+        <label>Chiude<input type="time" data-f="close" value="${esc(s.close)}" step="300"></label>
+        <label>Non prima delle<input type="time" data-f="fixed" value="${esc(s.fixed)}" step="300"></label>
+        <label>Non dopo le<input type="time" data-f="by" value="${esc(s.by)}" step="300"></label>
+        <label>Carico<select data-f="load">${[5, 10, 15, 20, 30, 45, 60].map(m => `<option value="${m}"${(+s.load || 15) === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
+        <label>Tragitto<div class="ro-field">${esc(s.travel)} min${s.gm ? " · Maps" : s.est ? " · stima" : ""}</div></label>
         <label class="full">Note<input data-f="note" value="${esc(s.note)}" placeholder="es. citofono, n. ordine"></label>
-        <label>Non prima delle<input data-f="fixed" value="${esc(s.fixed)}" placeholder="es. 15:00"></label>
-        <label>Apre<input data-f="open" value="${esc(s.open)}" placeholder="es. 10:00"></label>
-        <label>Chiude<input data-f="close" value="${esc(s.close)}" placeholder="es. 13:00"></label>
-        <label>Carico (min)<input data-f="load" value="${esc(s.load)}" inputmode="numeric"></label>
-        <label>Tragitto per arrivare (min)<input data-f="travel" value="${esc(s.travel)}" inputmode="numeric"></label>
-        <label class="full">${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (una voce per riga)<textarea data-f="i">${esc(items.join("\n"))}</textarea></label>
-        <button class="btn pri full" data-act="close">Fatto</button></div>`;
+        <button class="btn pri full" data-act="close" style="min-height:44px">Fatto</button></div>`;
       x += `<div class="edbar"><button class="btn" data-act="up" data-i="${i}" aria-label="Sposta su">↑</button><button class="btn" data-act="down" data-i="${i}" aria-label="Sposta giù">↓</button>
         <button class="btn" data-act="form" data-id="${esc(s.id)}">${openForm === s.id ? "Chiudi" : "Modifica"}</button>
         ${confirmDel === s.id ? `<button class="btn del" data-act="del" data-i="${i}">Sì, elimina</button><button class="btn" data-act="nodel">No</button>` : `<button class="btn del" data-act="askdel" data-id="${esc(s.id)}">Elimina</button>`}
