@@ -7,5 +7,5 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "1068981981947",
   appId: "1:1068981981947:web:6f7fd61cbfd88f1a96965e",
   // chiave Google Maps (progetto separato, limitata al sito dell'app)
-  mapsKey: ""
+  mapsKey: "AIzaSyD7-BRMz8VxRgYL8Bqs0yd_Q5Aa-Ey8igs"
 };
