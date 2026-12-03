@@ -49,19 +49,19 @@ const doneCount = L => Object.keys(L.done || {}).filter(k => L.stops.some(s => s
 const pop = (k, v, cls = "") => {
   const el = document.createElement("div"); el.className = "pop " + cls;
   el.innerHTML = `<div class="v">${esc(v)}</div><div class="k">${esc(k)}</div>`;
-  el.onclick = () => el.remove(); $("pop").prepend(el);
+  el.onclick = () => el.remove(); $("pop").prepend(el); [...$("pop").children].slice(3).forEach(x => x.remove());
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, 6000);
   try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {}
 };
 const notify = (title, body) => {
   try { if ("Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") new Notification(title, { body, icon: "icon-192.png", tag: title + body }); } catch (e) {}
 };
-const watchDone = L => {
+const watchDone = (L, quiet) => {
   const prev = seen[L.id], d = L.done || {};
-  if (prev) {
-    for (const k of Object.keys(d)) if (!prev[k] && !mine.has(L.id + k)) {
-      const s = L.stops.find(x => x.id === k); if (!s) continue;
-      const who = L.driver || "Il driver";
+  if (prev && !quiet) {
+    const nuovi = Object.keys(d).filter(k => !prev[k] && !mine.has(L.id + k) && L.stops.some(x => x.id === k)), who = L.driver || "Il driver";
+    if (nuovi.length > 2) pop(`${L.titolo || "Lista"} · ${who}`, `✓ ${nuovi.length} tappe fatte`);
+    else for (const k of nuovi) { const s = L.stops.find(x => x.id === k);
       pop(`${L.titolo || "Lista"} · ${who}`, `✓ ${s.n} alle ${d[k]}`);
       notify(`✓ ${s.n}`, `${who} · ${L.titolo || ""} · alle ${d[k]}`);
     }
@@ -154,10 +154,12 @@ const homeView = () => {
     ${N && !full ? `<i class="rbar"><i style="width:${n / N * 100}%"></i></i>` : ""}</span><span class="chev">›</span></button>`; };
   const openOf = (k, d) => { try { const v = localStorage.getItem("rc-sec-" + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
   root.innerHTML = header(true) + `
+    ${isAdmin() && pending.length ? `<details class="sec" open><summary><span>Richieste di accesso</span><b>${pending.length}</b></summary><div class="group">${pending.map(p => `<div class="row req"><span class="rtxt"><b>${esc(p.nome || p.email)}</b><span>${esc(p.email)}</span></span><button class="btn w-auto" data-act="deny" data-uid="${esc(p.id)}">Rifiuta</button><button class="btn pri w-auto" data-act="approve" data-uid="${esc(p.id)}">Approva</button></div>`).join("")}</div></details>` : ""}
     ${lists.length ? "" : `<div class="group" style="padding:20px;color:var(--mute);text-align:center">Nessuna lista: crea la prima qui sotto.</div>`}
     ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary><div class="group">${arr.map(card).join("")}</div></details>`).join("")}
     <button class="newbig" data-act="newask">+ Nuova lista</button>
-    <button class="bell" data-act="ntfy" title="Avvisi sul telefono" aria-label="Avvisi sul telefono anche ad app chiusa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+    <div class="dock"><button class="bell" data-act="invite" title="Invita un collega" aria-label="Invita un collega"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg></button>
+    <button class="bell" data-act="ntfy" title="Avvisi sul telefono" aria-label="Avvisi sul telefono anche ad app chiusa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button></div>
     ${modal === "ntfy" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Avvisi sul telefono</h2>
       <p class="note" style="margin:0">Quando il driver preme “Fatto” ti arriva una notifica con suono, anche con l'app chiusa e il telefono bloccato. Si fa una volta sola.</p>
       <ol class="steps2"><li>Installa l'app gratuita <b>ntfy</b>: <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a>. Aprila e consenti le notifiche.</li>
@@ -283,6 +285,9 @@ const render = () => {
   pendingRender = false;
   if (DRIVER) return cur ? listView(cur, true) : null;
   if (!user) return loginView();
+  if (meStato !== "ok") { root.dataset.tipo = ""; root.innerHTML = header(true) + (meStato == null ? `<p class="sub">Caricamento…</p>` : meStato === "no"
+    ? `<div class="group" style="padding:18px"><b>Accesso non consentito</b><p class="note" style="margin:6px 0 0">Per informazioni contatta chi ti ha mandato il link.</p></div>`
+    : `<div class="group" style="padding:18px;display:grid;gap:6px"><b style="font-size:17px">Richiesta inviata ✓</b><p class="note" style="margin:0">Hai effettuato l'accesso come <b>${esc(user.email || "")}</b>. Appena la tua richiesta viene approvata l'app si apre da sola: puoi lasciare questa pagina aperta.</p></div>`); return; }
   if (curId) { cur = lists.find(L => L.id === curId) || cur; if (cur && cur.id === curId) return listView(cur, false); return root.innerHTML = header() + `<p class="sub">Apro la lista…</p>`; }
   homeView();
 };
@@ -337,6 +342,10 @@ root.addEventListener("click", async e => {
         const team = [...new Set((L.team || []).concat(em))]; L.team = team;
         try { await F.updateDoc(F.doc(F.db, "liste", L.id), { team }); } catch (er) { $("tmerr").textContent = er.message; return; }
         return render(); }
+    case "approve": case "deny": try { await F.updateDoc(F.doc(F.db, "utenti", b.dataset.uid), { stato: a === "approve" ? "ok" : "no" }); } catch (er) { pop("Non riuscito", er.message, "undo"); } return;
+    case "invite": { const text = "Ti invito su Ritiri & Consegne, l'app per i giri di ritiri e riconsegne con i driver. Entra con la tua email: appena ti approvo puoi creare le tue liste.";
+        try { if (navigator.share) { await navigator.share({ title: "Ritiri & Consegne", text, url: BASE }); return; } } catch (er) { return; }
+        try { await navigator.clipboard.writeText(text + "\n" + BASE); pop("Link copiato", "✓ Incollalo dove vuoi"); } catch (er) { prompt("Copia il link", BASE); } return; }
     case "teamcopy": try { await navigator.clipboard.writeText(BASE + "?l=" + L.id); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il link", BASE + "?l=" + L.id); } return;
     case "teamshare": try { await navigator.share({ title: "Ritiri & Consegne", text: inviteText(L) }); } catch (er) {} return;
     case "rmteam": { const team = (L.team || []).filter(x => x !== b.dataset.em); L.team = team;
@@ -529,15 +538,40 @@ let unsub = null;
     await F.getRedirectResult(F.auth);
   } catch (e) { console.warn(e); }
 })();
-F.onAuthStateChanged(F.auth, u => {
-  user = u; myTopic = null; if (unsub) { unsub(); unsub = null; } lists = [];
+const ADMINS = ["simonemanfredaa@gmail.com"];
+let meStato = null, pending = [], unsubMe = null, unsubPend = null;
+const isAdmin = () => !!user && ADMINS.includes((user.email || "").toLowerCase());
+F.onAuthStateChanged(F.auth, async u => {
+  user = u; myTopic = null; meStato = null; pending = [];
+  [unsub, unsubMe, unsubPend].forEach(f => f && f()); unsub = unsubMe = unsubPend = null; lists = [];
   if (!u) return render();
   render();
+  const ref = F.doc(F.db, "utenti", u.uid), mail0 = (u.email || "").toLowerCase();
+  let d = null; try { d = await F.getDoc(ref); } catch (e) {}
+  const stato = d && d.exists() ? d.data().stato : null;
+  if (isAdmin()) { if (stato !== "ok") try { await F.setDoc(ref, { email: mail0, nome: u.displayName || "", stato: "ok" }, { merge: true }); } catch (e) {} }
+  else if (!stato) {
+    try { await F.setDoc(ref, { email: mail0, nome: u.displayName || "", stato: "attesa", creato: F.serverTimestamp() }, { merge: true }); } catch (e) {}
+    try { const c = await F.getDoc(F.doc(F.db, "config", "app")); if (c.exists() && c.data().adminNtfy) ring([c.data().adminNtfy], "Nuova richiesta di accesso", `${u.displayName ? u.displayName + " · " : ""}${mail0} vuole usare Ritiri & Consegne`, "bust_in_silhouette"); } catch (e) {}
+  }
+  let started = false;
+  unsubMe = F.onSnapshot(ref, snap => {
+    meStato = isAdmin() ? "ok" : (snap.exists() && snap.data().stato) || "attesa";
+    if (meStato === "ok" && !started) { started = true; startLists(u); }
+    render();
+  }, () => { meStato = isAdmin() ? "ok" : "attesa"; render(); });
+  if (isAdmin()) {
+    unsubPend = F.onSnapshot(F.query(F.collection(F.db, "utenti"), F.where("stato", "==", "attesa")), q => { pending = q.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});
+    ensureTopic().then(t => t && F.setDoc(F.doc(F.db, "config", "app"), { adminNtfy: t }, { merge: true }).catch(() => {}));
+  }
+});
+const startLists = u => {
+  const t0 = Date.now();
   const parts = { own: [], team: [] }, mail = (u.email || "").toLowerCase();
   const onSnap = key => qsnap => {
     parts[key] = qsnap.docs.map(d => norm({ id: d.id, ...d.data() }));
     const seenId = new Set(); lists = parts.own.concat(parts.team).filter(L => !seenId.has(L.id) && seenId.add(L.id));
-    lists.forEach(watchDone); syncTopic();
+    const quiet = qsnap.metadata.fromCache || Date.now() - t0 < 5000; lists.forEach(L => watchDone(L, quiet)); syncTopic();
     if (curId) { const fresh = lists.find(L => L.id === curId);
       if (fresh && cur && cur.id === curId && (dirty || qsnap.metadata.hasPendingWrites)) { cur.done = fresh.done; cur.team = fresh.team; cur.chiusa = fresh.chiusa; lists[lists.indexOf(fresh)] = cur; }
       else cur = fresh || null; }
@@ -546,5 +580,5 @@ F.onAuthStateChanged(F.auth, u => {
   const u1 = F.onSnapshot(F.query(F.collection(F.db, "liste"), F.where("owner", "==", u.uid)), onSnap("own"), err);
   const u2 = mail ? F.onSnapshot(F.query(F.collection(F.db, "liste"), F.where("team", "array-contains", mail)), onSnap("team"), err) : () => {};
   unsub = () => { u1(); u2(); };
-});
+};
 })();

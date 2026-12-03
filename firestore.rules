@@ -3,19 +3,34 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
     function email() { return signed() && request.auth.token.email != null && request.auth.token.email_verified == true ? request.auth.token.email.lower() : ''; }
+    // chi approva gli accessi
+    function isAdmin() { return email() in ['simonemanfredaa@gmail.com']; }
+    function approved() { return signed() && (isAdmin() || get(/databases/$(database)/documents/utenti/$(request.auth.uid)).data.get('stato', '') == 'ok'); }
     function owner() { return signed() && resource.data.owner == request.auth.uid; }
     function member() { return email() != '' && email() in resource.data.get('team', []); }
+
     match /utenti/{uid} {
-      allow read, write: if signed() && request.auth.uid == uid;
+      allow get: if signed() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      // un nuovo utente parte sempre "in attesa"
+      allow create: if signed() && request.auth.uid == uid && (isAdmin() || request.resource.data.get('stato', 'attesa') == 'attesa');
+      // l'utente non può approvarsi da solo
+      allow update: if isAdmin() || (signed() && request.auth.uid == uid && (
+                      request.resource.data.get('stato', '') == resource.data.get('stato', '')
+                      || (resource.data.get('stato', '') == '' && request.resource.data.get('stato', '') == 'attesa')));
+      allow delete: if isAdmin();
+    }
+    match /config/{doc} {
+      allow get: if signed();
+      allow write: if isAdmin();
     }
     match /liste/{id} {
       // chi ha il link (id casuale) può leggere la lista: serve al driver
       allow get: if true;
-      // ogni producer vede le sue liste e quelle condivise con lui
-      allow list: if owner() || member();
-      allow create: if signed() && request.resource.data.owner == request.auth.uid;
+      // ogni producer approvato vede le sue liste e quelle condivise con lui
+      allow list: if approved() && (owner() || member());
+      allow create: if approved() && request.resource.data.owner == request.auth.uid;
       allow update: if (owner() && request.resource.data.owner == resource.data.owner)
-                    // il collega modifica tutto tranne proprietario e colleghi
                     || (member() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['owner', 'team', 'ownerEmail']))
                     // il driver tocca solo le spunte
                     || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
