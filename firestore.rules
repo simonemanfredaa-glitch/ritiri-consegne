@@ -5,6 +5,9 @@ service cloud.firestore {
     function email() { return signed() && request.auth.token.email != null && request.auth.token.email_verified == true ? request.auth.token.email.lower() : ''; }
     function owner() { return signed() && resource.data.owner == request.auth.uid; }
     function member() { return email() != '' && email() in resource.data.get('team', []); }
+    match /utenti/{uid} {
+      allow read, write: if signed() && request.auth.uid == uid;
+    }
     match /liste/{id} {
       // chi ha il link (id casuale) può leggere la lista: serve al driver
       allow get: if true;

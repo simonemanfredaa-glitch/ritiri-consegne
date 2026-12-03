@@ -100,7 +100,29 @@ const toggleDone = async (L, id) => {
   if (was) { delete L.done[id]; } else { L.done[id] = now(); }
   render();
   try { await F.updateDoc(ref, { ["done." + id]: was ? F.deleteField() : L.done[id] }); }
-  catch (e) { pop("Spunta non salvata", "Riprova: " + (navigator.onLine ? e.message : "sei offline"), "undo"); }
+  catch (e) { pop("Spunta non salvata", "Riprova: " + (navigator.onLine ? e.message : "sei offline"), "undo"); return; }
+  if (DRIVER) { const s = L.stops.find(x => x.id === id), n = doneCount(L), N = L.stops.length;
+    ring(L.avvisi, was ? `Annullato: ${s.n}` : `✓ ${s.n} alle ${L.done[id]}`, `${L.driver || "Il driver"} · ${L.titolo || ""} · ${n}/${N} fatte`, was ? "warning" : "white_check_mark"); }
+};
+// ---------- avvisi sul telefono con l'app ntfy (gratis, anche ad app chiusa) ----------
+const ring = (topics, title, message, tag) => (topics || []).forEach(t => {
+  try { fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: t, title, message, tags: [tag], priority: 4, click: BASE }) }).catch(() => {}); } catch (e) {}
+});
+let myTopic = null;
+const ensureTopic = async () => {
+  if (myTopic || !user) return myTopic;
+  const ref = F.doc(F.db, "utenti", user.uid);
+  try { const d = await F.getDoc(ref); myTopic = d.exists() && d.data().ntfy; } catch (e) {}
+  if (!myTopic) { const a = new Uint8Array(12); crypto.getRandomValues(a); myTopic = "rc-" + [...a].map(x => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32]).join("");
+    try { await F.setDoc(ref, { ntfy: myTopic, email: user.email || "" }, { merge: true }); } catch (e) { myTopic = null; } }
+  return myTopic;
+};
+const syncTopic = async () => {
+  const t = await ensureTopic(); if (!t) return;
+  for (const L of lists) if (!(L.avvisi || []).includes(t)) {
+    const avvisi = [...new Set((L.avvisi || []).concat(t))]; L.avvisi = avvisi;
+    try { await F.updateDoc(F.doc(F.db, "liste", L.id), { avvisi }); } catch (e) {}
+  }
 };
 
 // ---------- viste ----------
@@ -130,11 +152,18 @@ const homeView = () => {
     return `<button class="card${L.tipo === "riconsegna" ? " rc" : " rt"}${isComplete(L) ? " full" : ""}" data-act="open" data-id="${esc(L.id)}"><span class="tag">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><div class="n">${esc(L.titolo || "Senza titolo")}</div>
     <div class="m">${esc(giorno(L.data))}${L.driver ? " · " + esc(L.driver) : ""} · ${n}/${N} fatte${L.chiusa && n < N ? " · chiusa a mano" : ""}${L.owner !== user.uid ? ` · da ${esc((L.ownerEmail || "").split("@")[0])}` : (L.team && L.team.length ? ` · condivisa con ${L.team.length}` : "")}</div><div class="prog"><i style="width:${N ? n / N * 100 : 0}%"></i></div></button>`; };
   const openOf = (k, d) => { try { const v = localStorage.getItem("rc-sec-" + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
-  root.innerHTML = header() + `${"Notification" in window && Notification.permission === "default" ? `<div class="tools"><button class="btn" data-act="notif" style="min-height:44px">Attiva notifiche</button></div>` : ""}
+  root.innerHTML = header() + `<div class="tools"><button class="btn" data-act="ntfy" style="min-height:44px">🔔 Avvisi sul telefono anche ad app chiusa</button></div>
     ${lists.length ? "" : `<div class="empty">Nessuna lista. Crea la prima con “Nuova lista”.</div>`}
     ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary>${arr.map(card).join("")}</details>`).join("")}
     <p class="ro">Quando il driver segna “Fatto” ti arriva un avviso qui (e, se attivi le notifiche, anche con l'app in secondo piano). Le liste con tutte le tappe fatte passano in “Completate”.</p>
     <button class="fab" data-act="newask">+ Nuova lista</button>
+    ${modal === "ntfy" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Avvisi sul telefono</h2>
+      <p class="note" style="margin:0">Quando il driver preme “Fatto” ti arriva una notifica con suono, anche con l'app chiusa e il telefono bloccato. Si fa una volta sola.</p>
+      <ol class="steps2"><li>Installa l'app gratuita <b>ntfy</b>: <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a>. Aprila e consenti le notifiche.</li>
+      <li>Premi <b>+</b> e come “Topic” incolla il tuo codice (lascia il server com'è):<div class="code">${esc(myTopic || "…")}</div><button class="btn" data-act="copytopic" style="min-height:40px">Copia codice</button></li>
+      <li>Premi <b>Subscribe</b>, poi qui sotto <b>Prova</b>: deve arrivarti una notifica.</li></ol>
+      <button class="btn pri" data-act="testntfy" style="min-height:44px">Prova</button>
+      <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>` : ""}
     ${modal === "new" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Nuova lista</h2><p class="note" style="margin:0">Che giro è?</p>
       <button class="btn pri" data-act="new" data-tipo="ritiro" style="min-height:52px;font-size:16px;background:#17389a">Ritiro</button>
       <button class="btn pri" data-act="new" data-tipo="riconsegna" style="min-height:52px;font-size:16px;background:#3577e3">Riconsegna</button>
@@ -277,6 +306,9 @@ root.addEventListener("click", async e => {
         const ref = await F.addDoc(F.collection(F.db, "liste"), { ...c, owner: user.uid, tipo: "riconsegna", da: L.id, ownerEmail: user.email || "", ownerName: user.displayName || "", team: [...new Set((L.team || []).concat(L.ownerEmail ? [L.ownerEmail.toLowerCase()] : []))].filter(x => x !== (user.email || "").toLowerCase()), titolo: "Riconsegne" + (t ? " " + t : ""), data: "", done: {}, creato: F.serverTimestamp(), aggiornato: F.serverTimestamp() });
         edit = true; status = "Riconsegne create dal ritiro: togli, modifica o aggiungi le tappe e imposta il giorno."; return go(ref.id, true); }
     case "team": modal = "team"; return render();
+    case "ntfy": modal = "ntfy"; render(); await ensureTopic(); return render();
+    case "copytopic": try { await navigator.clipboard.writeText(myTopic); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il codice", myTopic); } return;
+    case "testntfy": ring([await ensureTopic()], "✓ Prova riuscita", "Da ora ricevi qui gli avvisi del driver", "white_check_mark"); b.textContent = "Inviata: controlla il telefono"; return;
     case "gmaps": return mapsTimes(L);
     case "doc": $("docin").value = ""; $("docin").click(); return;
     case "docadd": { snap(); const add = docState.found.filter(x => x.sel).map(x => ({ id: uid(), n: x.n || "Tappa", a: x.a || "", p: x.p || "", e: x.e || "", note: x.note || "", i: x.i || [], open: x.open || "", close: x.close || "", fixed: "", load: 15, travel: null, lat: null, lng: null }));
@@ -474,14 +506,14 @@ let unsub = null;
   } catch (e) { console.warn(e); }
 })();
 F.onAuthStateChanged(F.auth, u => {
-  user = u; if (unsub) { unsub(); unsub = null; } lists = [];
+  user = u; myTopic = null; if (unsub) { unsub(); unsub = null; } lists = [];
   if (!u) return render();
   render();
   const parts = { own: [], team: [] }, mail = (u.email || "").toLowerCase();
   const onSnap = key => qsnap => {
     parts[key] = qsnap.docs.map(d => norm({ id: d.id, ...d.data() }));
     const seenId = new Set(); lists = parts.own.concat(parts.team).filter(L => !seenId.has(L.id) && seenId.add(L.id));
-    lists.forEach(watchDone);
+    lists.forEach(watchDone); syncTopic();
     if (curId) { const fresh = lists.find(L => L.id === curId);
       if (fresh && cur && cur.id === curId && (dirty || qsnap.metadata.hasPendingWrites)) { cur.done = fresh.done; cur.team = fresh.team; cur.chiusa = fresh.chiusa; lists[lists.indexOf(fresh)] = cur; }
       else cur = fresh || null; }
