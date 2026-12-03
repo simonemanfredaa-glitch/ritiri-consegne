@@ -186,6 +186,7 @@ const stopForm = (L, s) => { const items = s.i || []; return `<div class="form p
         <label class="full">Note<input data-f="note" value="${esc(s.note)}" placeholder="es. citofono, n. ordine"></label>
         ${confirmDel === s.id ? `<div class="pair full" style="margin:0"><button class="btn" data-act="nodel">Annulla</button><button class="btn del" data-act="delstop" data-id="${esc(s.id)}">Sì, elimina</button></div>` : `<div class="pair full" style="margin:0"><button class="btn del" data-act="askdel" data-id="${esc(s.id)}">Elimina tappa</button><button class="btn pri" data-act="closestop">Fatto</button></div>`}</div>`; };
 
+const inviteText = L => `Ti ho condiviso la lista "${L.titolo || "Senza titolo"}"${L.data ? " (" + giorno(L.data) + ")" : ""} su Ritiri & Consegne. Entra con la tua email (Google o link via email) e la trovi tra le tue liste:\n${BASE}?l=${L.id}`;
 const listView = (L, driver) => {
   root.dataset.tipo = L.tipo === "riconsegna" ? "riconsegna" : "ritiro";
   const R = compute(L), n = doneCount(L);
@@ -260,6 +261,9 @@ const listView = (L, driver) => {
       <div class="team"><div><b>${esc(L.ownerEmail || "")}</b> <span class="note">proprietario</span></div>${team.map(m => `<div>${esc(m)}${isOwner ? `<button class="btn w-auto" data-act="rmteam" data-em="${esc(m)}" aria-label="Togli ${esc(m)}">Togli</button>` : ""}</div>`).join("")}</div>
       ${isOwner ? `<label>Email del collega<input id="tm" type="email" placeholder="nome@courage.it" autocomplete="off"></label>
       <button class="btn pri" data-act="addteam" style="min-height:44px">Aggiungi</button><p class="note" id="tmerr" style="margin:0"></p>` : `<p class="note" style="margin:0">Solo il proprietario può aggiungere o togliere colleghi.</p>`}
+      ${team.length ? `<div class="invite"><b>Manda il link al collega</b><span class="note">Apre l'app direttamente su questa lista: deve entrare con l'email che hai aggiunto.</span>
+        <div class="pair" style="margin:0">${navigator.share ? `<button class="btn" data-act="teamshare">Condividi…</button>` : `<a class="btn" href="mailto:${esc(team.join(","))}?subject=${enc("Lista " + (L.titolo || "") + " su Ritiri & Consegne")}&body=${enc(inviteText(L))}">Invia email</a>`}<button class="btn" data-act="teamcopy">Copia link</button></div>
+        <a class="btn" href="https://wa.me/?text=${enc(inviteText(L))}" target="_blank" rel="noopener" style="min-height:40px">Invia con WhatsApp</a></div>` : ""}
       <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>`; }
   if (modal === "share") { const link = BASE + "?g=" + L.id;
     h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Link per ${esc(L.driver || "il driver")}</h2>
@@ -333,6 +337,8 @@ root.addEventListener("click", async e => {
         const team = [...new Set((L.team || []).concat(em))]; L.team = team;
         try { await F.updateDoc(F.doc(F.db, "liste", L.id), { team }); } catch (er) { $("tmerr").textContent = er.message; return; }
         return render(); }
+    case "teamcopy": try { await navigator.clipboard.writeText(BASE + "?l=" + L.id); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il link", BASE + "?l=" + L.id); } return;
+    case "teamshare": try { await navigator.share({ title: "Ritiri & Consegne", text: inviteText(L) }); } catch (er) {} return;
     case "rmteam": { const team = (L.team || []).filter(x => x !== b.dataset.em); L.team = team;
         await F.updateDoc(F.doc(F.db, "liste", L.id), { team }); return render(); }
     case "askclose": confirmDel = "CLOSE"; return render();
