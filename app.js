@@ -166,8 +166,8 @@ const homeView = () => {
       <button class="btn pri" data-act="testntfy" style="min-height:44px">Prova</button>
       <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>` : ""}
     ${modal === "new" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Nuova lista</h2><p class="note" style="margin:0">Che giro è?</p>
-      <button class="btn pri" data-act="new" data-tipo="ritiro" style="min-height:52px;font-size:16px;background:#17389a">Ritiro</button>
-      <button class="btn pri" data-act="new" data-tipo="riconsegna" style="min-height:52px;font-size:16px;background:#3577e3">Riconsegna</button>
+      <button class="btn pri" data-act="new" data-tipo="ritiro" style="min-height:46px;font-size:15px;background:#17389a">Ritiro</button>
+      <button class="btn pri" data-act="new" data-tipo="riconsegna" style="min-height:46px;font-size:15px;background:#3577e3">Riconsegna</button>
       <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>` : ""}`;
 };
 
