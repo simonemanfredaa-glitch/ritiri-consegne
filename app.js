@@ -148,15 +148,16 @@ const homeView = () => {
   const groups = [["rit", "Ritiri", lists.filter(L => L.tipo !== "riconsegna" && !complete(L)).sort(byDate), true],
     ["ric", "Riconsegne", lists.filter(L => L.tipo === "riconsegna" && !complete(L)).sort(byDate), true],
     ["fat", "Completate", lists.filter(complete).sort((a, b) => byDate(b, a)), false]];
-  const card = L => { const n = doneCount(L), N = L.stops.length;
-    return `<button class="card${L.tipo === "riconsegna" ? " rc" : " rt"}${isComplete(L) ? " full" : ""}" data-act="open" data-id="${esc(L.id)}"><span class="tag">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><div class="n">${esc(L.titolo || "Senza titolo")}</div>
-    <div class="m">${esc(giorno(L.data))}${L.driver ? " · " + esc(L.driver) : ""} · ${n}/${N} fatte${L.chiusa && n < N ? " · chiusa a mano" : ""}${L.owner !== user.uid ? ` · da ${esc((L.ownerEmail || "").split("@")[0])}` : (L.team && L.team.length ? ` · condivisa con ${L.team.length}` : "")}</div><div class="prog"><i style="width:${N ? n / N * 100 : 0}%"></i></div></button>`; };
+  const card = L => { const n = doneCount(L), N = L.stops.length, full = isComplete(L);
+    return `<button class="row${full ? " full" : ""}" data-act="open" data-id="${esc(L.id)}" style="--blue:${L.tipo === "riconsegna" ? "#3577e3" : "#17389a"}"><span class="rtxt"><b>${esc(L.titolo || "Senza titolo")}</b>
+    <span>${esc(giorno(L.data)) || "Senza data"}${L.driver ? " · " + esc(L.driver) : ""} · ${full && n === N ? "tutte fatte" : `${n}/${N} fatte`}${L.chiusa && n < N ? " · chiusa a mano" : ""}${L.owner !== user.uid ? ` · di ${esc((L.ownerEmail || "").split("@")[0])}` : (L.team && L.team.length ? ` · condivisa con ${L.team.length}` : "")}</span>
+    ${N && !full ? `<i class="rbar"><i style="width:${n / N * 100}%"></i></i>` : ""}</span><span class="chev">›</span></button>`; };
   const openOf = (k, d) => { try { const v = localStorage.getItem("rc-sec-" + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
-  root.innerHTML = header(true) + `<div class="tools"><button class="btn" data-act="ntfy" style="min-height:44px">🔔 Avvisi sul telefono anche ad app chiusa</button></div>
-    ${lists.length ? "" : `<div class="empty">Nessuna lista. Crea la prima con “Nuova lista”.</div>`}
-    ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary>${arr.map(card).join("")}</details>`).join("")}
-    <p class="ro">Quando il driver segna “Fatto” ti arriva un avviso qui (e, se attivi le notifiche, anche con l'app in secondo piano). Le liste con tutte le tappe fatte passano in “Completate”.</p>
-    <button class="fab" data-act="newask">+ Nuova lista</button>
+  root.innerHTML = header(true) + `
+    ${lists.length ? "" : `<div class="group" style="padding:20px;color:var(--mute);text-align:center">Nessuna lista: crea la prima qui sotto.</div>`}
+    ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary><div class="group">${arr.map(card).join("")}</div></details>`).join("")}
+    <button class="newbig" data-act="newask">+ Nuova lista</button>
+    <button class="bell" data-act="ntfy" title="Avvisi sul telefono" aria-label="Avvisi sul telefono anche ad app chiusa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
     ${modal === "ntfy" ? `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Avvisi sul telefono</h2>
       <p class="note" style="margin:0">Quando il driver preme “Fatto” ti arriva una notifica con suono, anche con l'app chiusa e il telefono bloccato. Si fa una volta sola.</p>
       <ol class="steps2"><li>Installa l'app gratuita <b>ntfy</b>: <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a>. Aprila e consenti le notifiche.</li>
