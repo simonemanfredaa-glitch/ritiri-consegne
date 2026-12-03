@@ -18,6 +18,7 @@ jobs:
           mkdir -p public
           cp index.html app.js config.js fb.js *.png manifest.webmanifest public/
           V=${GITHUB_SHA::8}; sed -i "s/src=\"app.js\"/src=\"app.js?v=$V\"/; s/src=\"config.js\"/src=\"config.js?v=$V\"/; s/src=\"fb.js\"/src=\"fb.js?v=$V\"/" public/index.html
+          echo "$V" > public/version.txt; sed -i "s|<head>|<head><script>window.RC_VER=\"$V\"</script>|" public/index.html
       - name: Chiave di servizio
         env:
           SA: ${{ secrets.FIREBASE_SA }}

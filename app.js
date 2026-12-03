@@ -518,6 +518,20 @@ const go = (id, keep) => { curId = id; cur = id ? lists.find(L => L.id === id) |
   const u = new URL(location.href); if (id) u.searchParams.set("l", id); else u.searchParams.delete("l"); try { history.pushState({}, "", u); } catch (e) {} render(); try { window.scrollTo(0, 0); } catch (e) {} };
 window.addEventListener("popstate", () => { curId = new URLSearchParams(location.search).get("l"); cur = lists.find(L => L.id === curId) || null; edit = false; render(); });
 
+// ---------- aggiornamento automatico (anche per l'app salvata sulla schermata Home) ----------
+const checkVersion = async () => {
+  if (!window.RC_VER) return;
+  try {
+    const v = (await (await fetch("version.txt?t=" + Date.now(), { cache: "no-store" })).text()).trim();
+    if (!v || v === window.RC_VER) return;
+    const busy = drag.on || modal || openForm || dirty || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+    if (!busy) return location.reload();
+    if (!$("upd")) { const el = document.createElement("button"); el.id = "upd"; el.textContent = "Nuova versione disponibile · tocca per aggiornare"; el.onclick = () => location.reload(); document.body.appendChild(el); }
+  } catch (e) {}
+};
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+addEventListener("focus", checkVersion); setInterval(checkVersion, 5 * 60 * 1000); setTimeout(checkVersion, 3000);
+
 // ---------- avvio ----------
 if (DRIVER) {
   F.onSnapshot(F.doc(F.db, "liste", DRIVER), d => {
