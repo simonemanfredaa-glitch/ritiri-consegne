@@ -126,11 +126,11 @@ const syncTopic = async () => {
 };
 
 // ---------- viste ----------
-const header = () => `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b>${user ? `<div class="who">${esc(user.email || user.displayName || "")}<br><a href="#" data-act="logout" style="color:var(--blue)">Esci</a></div>` : ""}</div>`;
+const header = big => `${user ? `<div class="usr"><span>${esc(user.displayName || user.email || "")}</span><a href="#" data-act="logout">Esci</a></div>` : ""}${big ? `<h1 class="brand">Ritiri &amp; Consegne<i>.</i></h1>` : ""}`;
 
 const loginView = () => {
   const sent = localStorage.getItem("rc-email-sent");
-  root.innerHTML = header() + `<div class="login">
+  root.innerHTML = header(true) + `<div class="login">
     <h1>Accedi</h1><p>Ogni producer vede solo le proprie liste. Il driver non deve accedere: riceve un link.</p>
     <button class="btn pri" data-act="google" style="min-height:46px;font-size:15px">Continua con Google</button>
     <div class="sep">oppure con qualsiasi email</div>
@@ -152,7 +152,7 @@ const homeView = () => {
     return `<button class="card${L.tipo === "riconsegna" ? " rc" : " rt"}${isComplete(L) ? " full" : ""}" data-act="open" data-id="${esc(L.id)}"><span class="tag">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><div class="n">${esc(L.titolo || "Senza titolo")}</div>
     <div class="m">${esc(giorno(L.data))}${L.driver ? " · " + esc(L.driver) : ""} · ${n}/${N} fatte${L.chiusa && n < N ? " · chiusa a mano" : ""}${L.owner !== user.uid ? ` · da ${esc((L.ownerEmail || "").split("@")[0])}` : (L.team && L.team.length ? ` · condivisa con ${L.team.length}` : "")}</div><div class="prog"><i style="width:${N ? n / N * 100 : 0}%"></i></div></button>`; };
   const openOf = (k, d) => { try { const v = localStorage.getItem("rc-sec-" + k); return v == null ? d : v === "1"; } catch (e) { return d; } };
-  root.innerHTML = header() + `<div class="tools"><button class="btn" data-act="ntfy" style="min-height:44px">🔔 Avvisi sul telefono anche ad app chiusa</button></div>
+  root.innerHTML = header(true) + `<div class="tools"><button class="btn" data-act="ntfy" style="min-height:44px">🔔 Avvisi sul telefono anche ad app chiusa</button></div>
     ${lists.length ? "" : `<div class="empty">Nessuna lista. Crea la prima con “Nuova lista”.</div>`}
     ${groups.filter(g => g[2].length).map(([k, title, arr, d]) => `<details class="sec sec-${k}" data-sec="${k}"${openOf(k, d) ? " open" : ""}><summary><span>${title}</span><b>${arr.length}</b></summary>${arr.map(card).join("")}</details>`).join("")}
     <p class="ro">Quando il driver segna “Fatto” ti arriva un avviso qui (e, se attivi le notifiche, anche con l'app in secondo piano). Le liste con tutte le tappe fatte passano in “Completate”.</p>
