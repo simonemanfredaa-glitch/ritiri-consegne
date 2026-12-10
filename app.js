@@ -373,7 +373,7 @@ root.addEventListener("click", async e => {
 });
 
 // ---------- lettura documenti con Gemini (Firebase AI Logic) ----------
-const MODELS = window.RC_MODELS || ["gemini-3.6-flash", "gemini-3-flash", "gemini-2.5-flash"];
+const MODELS = window.RC_MODELS || ["gemini-flash-latest", "gemini-3-flash", "gemini-2.5-flash", "gemini-2.0-flash"];
 const toPart = f => new Promise((ok, ko) => {
   const r = new FileReader(); r.onerror = () => ko(new Error("File non leggibile"));
   if (f.type.startsWith("image/")) {
@@ -395,7 +395,7 @@ const readDocs = async (files, tipo) => {
   for (const m of MODELS) {
     try { const model = F.getGenerativeModel(ai, { model: m, generationConfig: { responseMimeType: "application/json", responseSchema: schema } });
       const r = await model.generateContent([prompt, ...parts]); const j = JSON.parse(r.response.text()); window.RC_MODELS = [m]; return j.tappe || []; }
-    catch (e) { last = e; if (!/not found|404|unsupported|not supported/i.test(e.message || "")) break; }
+    catch (e) { last = e; if (!/not found|404|unsupported|not supported|invalid model|model/i.test(e.message || "")) break; }
   }
   throw last;
 };
