@@ -253,7 +253,9 @@ const listView = (L, driver) => {
       <button class="btn" data-act="closemodal" style="min-height:40px">${docState.busy ? "Annulla" : "Chiudi"}</button></div></div>`; }
   if (modal === "addask") h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Aggiungi tappa</h2>
       <button class="btn pri" data-act="add" data-i="${L.stops.length - 1}" style="min-height:50px;font-size:15px">✎ Scrivi a mano</button>
-      <button class="btn" data-act="doc" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">📄 Da foto o documento</button>
+      <button class="btn" data-act="doc" data-kind="img" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">🖼 Screenshot o foto</button>
+      <button class="btn" data-act="doc" data-kind="pdf" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">📄 PDF o documento</button>
+      ${matchMedia("(hover:hover)").matches ? `<p class="note" style="margin:0;text-align:center">Dal computer puoi anche incollare uno screenshot con ⌘V / Ctrl+V</p>` : ""}
       <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>`;
   if (modal === "stop") { const st = L.stops.find(x => x.id === openForm);
     if (st) h += `<div class="modal" data-act="closemodal"><div class="sheet"><div class="sheethead"><b>Tappa ${L.stops.indexOf(st) + 1}</b><button class="x" data-act="closestop" aria-label="Chiudi">✕</button></div>${stopForm(L, st)}</div></div>`; }
@@ -332,7 +334,7 @@ root.addEventListener("click", async e => {
     case "copytopic": try { await navigator.clipboard.writeText(myTopic); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il codice", myTopic); } return;
     case "testntfy": ring([await ensureTopic()], "✓ Prova riuscita", "Da ora ricevi qui gli avvisi del driver", "white_check_mark"); b.textContent = "Inviata: controlla il telefono"; return;
     case "gmaps": return mapsTimes(L);
-    case "doc": modal = ""; render(); $("docin").value = ""; $("docin").click(); return;
+    case "doc": { modal = ""; render(); const fi = $("docin"); fi.value = ""; fi.accept = b.dataset.kind === "pdf" ? "application/pdf,.pdf" : "image/*"; fi.click(); return; }
     case "docadd": { snap(); const add = docState.found.filter(x => x.sel).map(x => ({ id: uid(), n: x.n || "Tappa", a: x.a || "", p: x.p || "", e: x.e || "", note: x.note || "", i: x.i || [], open: x.open || "", close: x.close || "", fixed: "", load: 15, travel: null, lat: null, lng: null }));
         L.stops.push(...add); modal = ""; render(); save();
         for (const s of add) await geocode(s); L.stops.forEach(s => { if (s.est) s.travel = null; }); render(); save(); return; }
@@ -399,11 +401,18 @@ const readDocs = async (files, tipo) => {
 };
 root.addEventListener("change", async e => {
   if (e.target.id !== "docin" || !e.target.files.length) return;
-  const files = [...e.target.files]; Object.assign(docState, { busy: true, err: "", found: [], names: files.map(f => f.name).join(", ") }); modal = "doc"; render();
+  handleDocs([...e.target.files]);
+});
+document.addEventListener("paste", e => {
+  if (!cur || DRIVER || !user || (modal && modal !== "addask")) return;
+  const files = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith("image/") || f.type === "application/pdf");
+  if (!files.length) return; e.preventDefault(); handleDocs(files);
+});
+const handleDocs = async files => { Object.assign(docState, { busy: true, err: "", found: [], names: files.map(f => f.name).join(", ") }); modal = "doc"; render();
   try { docState.found = (await readDocs(files, cur.tipo)).map(x => ({ ...x, sel: true })); }
   catch (er) { docState.err = /AI Logic|firebasevertexai|PERMISSION|403|API has not been used/i.test(er.message || "") ? "La lettura dei documenti non è ancora attiva su Firebase (AI Logic → Inizia → Gemini Developer API)." : "Non sono riuscito a leggere il documento: " + (er.message || er); }
   docState.busy = false; if (modal === "doc") render();
-});
+};
 root.addEventListener("toggle", e => { const d = e.target; if (d.dataset && d.dataset.sec) try { localStorage.setItem("rc-sec-" + d.dataset.sec, d.open ? "1" : "0"); } catch (er) {} }, true);
 root.addEventListener("click", e => { const c = e.target.closest(".found input"); if (c) docState.found[+c.dataset.k].sel = c.checked; });
 
