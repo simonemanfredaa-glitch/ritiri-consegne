@@ -13,7 +13,7 @@ for (const s of list.filter(s => /vertex|firebaseml|generativelanguage|ai/i.test
 }
 import { readFileSync } from 'node:fs';
 const key = /apiKey: "([^"]+)"/.exec(readFileSync('config.js', 'utf8'))[1];
-for (const m of ['gemini-flash-latest', 'gemini-3-flash', 'gemini-2.5-flash']) {
+for (const m of ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.0-flash-lite']) {
   const r = await fetch(`https://firebasevertexai.googleapis.com/v1beta/projects/${P}/models/${m}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Referer': `https://${P}.web.app/` },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Rispondi solo: ok' }] }] }) });
