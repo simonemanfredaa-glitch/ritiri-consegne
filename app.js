@@ -410,7 +410,7 @@ document.addEventListener("paste", e => {
 });
 const handleDocs = async files => { Object.assign(docState, { busy: true, err: "", found: [], names: files.map(f => f.name).join(", ") }); modal = "doc"; render();
   try { docState.found = (await readDocs(files, cur.tipo)).map(x => ({ ...x, sel: true })); }
-  catch (er) { docState.err = /AI Logic|firebasevertexai|PERMISSION|403|API has not been used/i.test(er.message || "") ? "La lettura dei documenti non è ancora attiva su Firebase (AI Logic → Inizia → Gemini Developer API)." : "Non sono riuscito a leggere il documento: " + (er.message || er); }
+  catch (er) { docState.err = /AI Logic|firebasevertexai|PERMISSION|403|API has not been used/i.test(er.message || "") ? "La lettura dei documenti non è riuscita: " + (er.message || er) : "Non sono riuscito a leggere il documento: " + (er.message || er); }
   docState.busy = false; if (modal === "doc") render();
 };
 root.addEventListener("toggle", e => { const d = e.target; if (d.dataset && d.dataset.sec) try { localStorage.setItem("rc-sec-" + d.dataset.sec, d.open ? "1" : "0"); } catch (er) {} }, true);
