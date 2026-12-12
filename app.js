@@ -25,7 +25,7 @@ const BASE = window.RC_BASE || location.origin + location.pathname;
 const DRIVER = qs.get("g");           // link driver: ?g=<id lista>
 let user = null, lists = [], cur = null, curId = qs.get("l") || null;
 const docState = { busy: false, err: "", found: [], names: "" };
-let mapsMsg = "", mapsT = null, mapsBusy = false, dirty = false, edit = false, openForm = null, confirmDel = null, status = "", undo = [], saveT = null, pendingRender = false, modal = "";
+let menu = false, optBusy = false, optPlan = null, mapsMsg = "", mapsT = null, mapsBusy = false, dirty = false, edit = false, openForm = null, confirmDel = null, status = "", undo = [], saveT = null, pendingRender = false, modal = "";
 const seen = {};                       // id lista -> spunte già viste (per i popup)
 const mine = new Set();                // spunte fatte da me (niente popup)
 
@@ -185,6 +185,7 @@ const stopForm = (L, s) => { const items = s.i || []; return `<div class="form p
         <label>Non dopo le<input type="time" data-f="by" value="${esc(s.by)}" step="300"></label>
         <label>Carico<select data-f="load">${[5, 10, 15, 20, 30, 45, 60].map(m => `<option value="${m}"${(+s.load || 15) === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
         <label>Tragitto<div class="ro-field">${esc(s.travel)} min${s.gm ? " · Maps" : s.est ? " · stima" : ""}</div></label>
+        <label class="full chk"><input type="checkbox" data-f="lock"${s.lock ? " checked" : ""}><span>Blocca posizione <span class="opt">· “Ottimizza giro” non la sposta</span></span></label>
         <label class="full">Note<input data-f="note" value="${esc(s.note)}" placeholder="es. citofono, n. ordine"></label>
         ${confirmDel === s.id ? `<div class="pair full" style="margin:0"><button class="btn" data-act="nodel">Annulla</button><button class="btn del" data-act="delstop" data-id="${esc(s.id)}">Sì, elimina</button></div>` : `<div class="pair full" style="margin:0"><button class="btn del" data-act="askdel" data-id="${esc(s.id)}">Elimina tappa</button><button class="btn pri" data-act="closestop">Fatto</button></div>`}</div>`; };
 
@@ -195,14 +196,21 @@ const listView = (L, driver) => {
   const li = L.stops.findIndex(s => s.id === L.lunch.after);
   const am = li >= 0 ? L.stops.slice(0, li + 1) : L.stops, pm = li >= 0 ? L.stops.slice(li) : [];
   const mapBtn = (lab, list, o) => list.length ? `<a target="_blank" rel="noopener" aria-label="Apri in Google Maps" href="${route(o, list.slice(0, -1).map(s => s.a), list[list.length - 1].a)}">${lab}</a>` : "";
-  let h = driver ? `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b></div>` : header() + `<button class="btn w-auto" data-act="home" style="margin:-6px 0 12px">‹ Le mie liste</button>`;
+  let h = driver ? `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b></div>` : header() + `<button class="back" data-act="home">‹ Le mie liste</button>`;
   h += `<div class="head"><div><span class="kind">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><h1>${esc(L.titolo || "Senza titolo")}</h1>${L.data ? `<div class="date">${esc(giorno(L.data))}</div>` : ""}
     <p class="sub">${L.driver ? esc(L.driver) + " · " : ""}${L.start.a ? "partenza " + esc(L.start.a) + " alle " + esc(L.start.time) : "primo arrivo alle " + (R.length ? fmt(R[0].arr) : esc(L.start.time))}</p></div>
-    ${driver ? "" : `<div class="hbtn"><button class="spin${mapsBusy ? " on" : ""}" data-act="gmaps" title="Ricalcola i tempi con Google Maps" aria-label="Ricalcola i tempi con Google Maps"${mapsBusy ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button><button class="sq${edit ? " on" : ""}" data-act="mode" title="${edit ? "Fine modifica" : "Modifica"}" aria-label="${edit ? "Fine modifica" : "Modifica"}" aria-pressed="${edit}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>`}</div>
+    ${driver ? "" : `<div class="hbtn"><button class="spin${optBusy || mapsBusy ? " on" : ""}" data-act="optimize" title="Ottimizza giro" aria-label="Ottimizza il giro"${optBusy || mapsBusy ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg></button><button class="sq${menu ? " on" : ""}" data-act="menu" aria-label="Menu" aria-expanded="${menu}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>`}</div>
     ${!driver && mapsMsg ? `<p class="note" style="margin:-6px 0 10px">${esc(mapsMsg)}</p>` : ""}`;
   const isOwner = !driver && user && L.owner === user.uid, team = L.team || [];
   if (!driver && !isOwner) h += `<p class="status" style="margin:-4px 0 12px">Condivisa con te da ${esc(L.ownerEmail || "un collega")}</p>`;
-  if (!driver) h += `<div class="pair"><button class="btn" data-act="team">${isOwner ? (team.length ? `Colleghi (${team.length})` : "Condividi con un collega") : `Colleghi (${team.length + 1})`}</button><button class="btn pri" data-act="share">Condividi al driver</button></div>`;
+  if (!driver && menu) { const ml = (lab, list, o) => list.length ? `<a class="mi" target="_blank" rel="noopener" href="${route(o, list.slice(0, -1).map(s => s.a), list[list.length - 1].a)}">${NV}<span>${lab}</span></a>` : "";
+    h += `<div class="menu" role="menu">
+      <button class="mi" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg><span><b>Condividi al driver</b><small>Link senza account</small></span></button>
+      <button class="mi" data-act="team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>${isOwner ? "Colleghi" : "Colleghi"}</b><small>${team.length ? (isOwner ? `Condivisa con ${team.length}` : `Condivisa da ${esc((L.ownerEmail || "").split("@")[0])}`) : "Lavora sulla lista con un collega"}</small></span></button>
+      ${pm.length > 1 ? ml("Giro mattina in Maps", L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : "")) + ml("Giro pomeriggio in Maps", pm, pm[0].a) : ml("Giro completo in Maps", L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}
+      <button class="mi" data-act="gmaps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span><b>Ricalcola i tempi</b><small>Stesso ordine, traffico Google Maps</small></span></button>
+      <button class="mi" data-act="mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3 13H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9.91 3.1V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 9.9H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span><b>${edit ? "Chiudi dati lista" : "Dati della lista"}</b><small>Titolo, giorno, driver, partenza, pranzo</small></span></button>
+    </div>`; }
   if (edit) {
     h += `<p class="status">${esc(status || "Le modifiche si salvano da sole e il driver le vede subito.")} ${undo.length ? `<button class="btn w-auto" style="display:inline-flex;min-height:30px;margin-left:6px" data-act="undo">Annulla ultima</button>` : ""}</p>
     <div class="panel">
@@ -216,14 +224,14 @@ const listView = (L, driver) => {
       <label>Durata pausa<select data-g="lunch.dur">${[30, 45, 60, 75, 90].map(m => `<option value="${m}"${+L.lunch.dur === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
     </div>`;
   }
-  h += `<div class="top"><div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>
+  h += `<div class="top">${driver ? `<div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>` : ""}
     <div class="count">${n} / ${L.stops.length} tappe fatte</div><div class="prog"><i style="width:${L.stops.length ? n / L.stops.length * 100 : 0}%"></i></div></div>`;
-  if (!driver) h += `<input type="file" id="docin" accept="application/pdf,image/*" multiple hidden>`;
-  if (!driver) h += `<div class="addrow"><button class="addstop" data-act="addask"><span>+</span> Aggiungi tappa</button></div>`;
+
+
   h += `<ol>` + L.stops.map((s, i) => { const r = R[i], d = L.done[s.id], items = s.i || [];
     const wl = s.by ? `entro ${s.by}` : s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
     let x = `<li class="s${d ? " done" : ""}${driver ? "" : " mv"}" data-sid="${esc(s.id)}"><div class="t">${fmt(r.arr)}</div>${driver ? "" : `<span class="grip" aria-label="Tieni premuto per spostare" title="Trascina per spostare"><i></i><i></i><i></i><i></i><i></i><i></i></span>`}
-      <div class="n">${esc(s.n)} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a)}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
+      <div class="n">${!driver && s.lock ? "🔒 " : ""}${esc(s.n)} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a)}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
       <div class="bar">${items.length ? `<details><summary>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (${items.length})</summary><ul>${items.map(v => `<li>${esc(v)}</li>`).join("")}</ul></details>` : "<span></span>"}
       <div class="r">${s.p ? `<a href="tel:${esc(tel(s.p))}" aria-label="Chiama ${esc(s.p)}">${PH}<span class="lg">Chiama</span></a>` : "<span></span>"}<a href="${nav(s.a)}" target="_blank" rel="noopener" aria-label="Naviga">${NV}<span class="tx">Naviga</span></a>
       <button class="ok" data-act="done" data-id="${esc(s.id)}">${d ? "✓ " + esc(d) : "Fatto"}</button></div></div>`;
@@ -235,7 +243,8 @@ const listView = (L, driver) => {
     x += `</li>`;
     if (r.lunch) x += `<li class="lunch">Pausa pranzo ${fmt(r.lunch[0])}–${fmt(r.lunch[1])}${L.lunch.where ? " · " + esc(L.lunch.where) : (L.stops.find(x => x.id === L.lunch.after) ? " · in zona " + esc(L.stops.find(x => x.id === L.lunch.after).n) : "")}</li>`;
     return x; }).join("") + `</ol>`;
-  if (!L.stops.length) h += `<div class="empty">Lista vuota${driver ? "" : ": premi “+ Aggiungi tappa”"}.</div>`;
+  if (!driver) h += `<button class="addbig" data-act="add" data-i="${L.stops.length - 1}">+ Aggiungi tappa</button>`;
+  if (!L.stops.length) h += `<div class="empty">Lista vuota${driver ? "" : ": aggiungi la prima tappa"}.</div>`;
   if (R.length) h += `<p class="ro">Fine giro prevista verso le ${fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15))}.${driver ? " La pagina si aggiorna da sola: le spunte arrivano subito al producer." : ""}</p>`;
   if (!driver && L.stops.length) h += L.chiusa
     ? `<div class="closed"><b><svg style="width:20px;height:20px;vertical-align:-4px;margin-right:4px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Lista completata</b>${n < L.stops.length ? `<span>${L.stops.length - n} tappe non segnate dal driver</span>` : ""}<button class="btn w-auto" data-act="reopen">Riapri</button></div>`
@@ -257,6 +266,12 @@ const listView = (L, driver) => {
       <button class="btn" data-act="doc" data-kind="pdf" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">📄 PDF o documento</button>
       ${matchMedia("(hover:hover)").matches ? `<p class="note" style="margin:0;text-align:center">Dal computer puoi anche incollare uno screenshot con ⌘V / Ctrl+V</p>` : ""}
       <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>`;
+  if (modal === "opt" && optPlan) { const P = optPlan, byId = Object.fromEntries(L.stops.map(s => [s.id, s])), diff = P.endBefore - P.end;
+    h += `<div class="modal" data-act="closemodal"><div class="sheet"><div class="sheethead"><b>Giro ottimizzato</b><button class="x" data-act="closemodal" aria-label="Chiudi">✕</button></div>
+      <p class="note" style="margin:0">${P.same ? "L'ordine attuale è già il migliore." : `Fine giro alle <b>${fmt(P.end)}</b>${diff > 0 ? ` · ${diff} min prima di adesso` : ""}.`}${P.late ? ` <span style="color:var(--red)">Attenzione: ${P.late} min oltre gli orari di chiusura.</span>` : P.lateBefore ? " Ora tutte le tappe rispettano gli orari." : ""}</p>
+      <ol class="optlist">${P.ids.map((id, i) => `<li><span>${i + 1}</span>${esc(byId[id] ? byId[id].n : "")}${byId[id] && (byId[id].lock || L.done[id]) ? ` <small>${L.done[id] ? "fatta" : "bloccata"}</small>` : ""}</li>`).join("")}</ol>
+      <p class="note" style="margin:0">Tappe già fatte, bloccate o senza indirizzo restano al loro posto.</p>
+      <div class="pair" style="margin:0"><button class="btn" data-act="closemodal">Annulla</button><button class="btn pri" data-act="applyopt">${P.same ? "Aggiorna i tempi" : "Applica"}</button></div></div></div>`; }
   if (modal === "stop") { const st = L.stops.find(x => x.id === openForm);
     if (st) h += `<div class="modal" data-act="closemodal"><div class="sheet"><div class="sheethead"><b>Tappa ${L.stops.indexOf(st) + 1}</b><button class="x" data-act="closestop" aria-label="Chiudi">✕</button></div>${stopForm(L, st)}</div></div>`; }
   if (modal === "team") {
@@ -315,10 +330,10 @@ root.addEventListener("click", async e => {
         edit = true; return go(ref.id); }
     case "open": edit = false; return go(b.dataset.id);
     case "home": edit = false; return go(null);
-    case "mode": edit = !edit; openForm = null; confirmDel = null; status = ""; return render();
-    case "share": modal = "share"; return render();
+    case "mode": menu = false; edit = !edit; openForm = null; confirmDel = null; status = ""; return render();
+    case "share": menu = false; modal = "share"; return render();
     case "closemodal": if (b.classList.contains("modal") && e.target !== b) return; modal = ""; openForm = null; confirmDel = null; return render();
-    case "addask": modal = "addask"; return render();
+    case "menu": menu = !menu; return render();
     case "closestop": modal = ""; openForm = null; confirmDel = null; return render();
     case "openstop": openForm = b.dataset.sid; confirmDel = null; modal = "stop"; return render();
     case "delstop": { snap(); const k = L.stops.findIndex(x => x.id === b.dataset.id); if (k < 0) return; const gone = L.stops.splice(k, 1)[0]; if (L.stops[k]) L.stops[k].travel = null;
@@ -329,11 +344,11 @@ root.addEventListener("click", async e => {
         const t = (L.titolo || "").replace(/^ritir[oi]\s*/i, "").trim();
         const ref = await F.addDoc(F.collection(F.db, "liste"), { ...c, owner: user.uid, tipo: "riconsegna", da: L.id, ownerEmail: user.email || "", ownerName: user.displayName || "", team: [...new Set((L.team || []).concat(L.ownerEmail ? [L.ownerEmail.toLowerCase()] : []))].filter(x => x !== (user.email || "").toLowerCase()), titolo: "Riconsegne" + (t ? " " + t : ""), data: "", done: {}, creato: F.serverTimestamp(), aggiornato: F.serverTimestamp() });
         edit = true; status = "Riconsegne create dal ritiro: togli, modifica o aggiungi le tappe e imposta il giorno."; return go(ref.id, true); }
-    case "team": modal = "team"; return render();
+    case "team": menu = false; modal = "team"; return render();
     case "ntfy": modal = "ntfy"; render(); await ensureTopic(); return render();
     case "copytopic": try { await navigator.clipboard.writeText(myTopic); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il codice", myTopic); } return;
     case "testntfy": ring([await ensureTopic()], "✓ Prova riuscita", "Da ora ricevi qui gli avvisi del driver", "white_check_mark"); b.textContent = "Inviata: controlla il telefono"; return;
-    case "gmaps": return mapsTimes(L);
+    case "gmaps": menu = false; return mapsTimes(L);
     case "doc": { modal = ""; render(); const fi = $("docin"); fi.value = ""; fi.accept = b.dataset.kind === "pdf" ? "application/pdf,.pdf" : "image/*"; fi.click(); return; }
     case "docadd": { snap(); const add = docState.found.filter(x => x.sel).map(x => ({ id: uid(), n: x.n || "Tappa", a: x.a || "", p: x.p || "", e: x.e || "", note: x.note || "", i: x.i || [], open: x.open || "", close: x.close || "", fixed: "", load: 15, travel: null, lat: null, lng: null }));
         L.stops.push(...add); modal = ""; render(); save();
@@ -348,6 +363,8 @@ root.addEventListener("click", async e => {
     case "invite": { const text = "Ti invito su Ritiri & Consegne, l'app per i giri di ritiri e riconsegne con i driver. Entra con la tua email: appena ti approvo puoi creare le tue liste.";
         try { if (navigator.share) { await navigator.share({ title: "Ritiri & Consegne", text, url: BASE }); return; } } catch (er) { return; }
         try { await navigator.clipboard.writeText(text + "\n" + BASE); pop("Link copiato", "✓ Incollalo dove vuoi"); } catch (er) { prompt("Copia il link", BASE); } return; }
+    case "optimize": menu = false; return optimize(L);
+    case "applyopt": return applyOpt(L);
     case "teamcopy": try { await navigator.clipboard.writeText(BASE + "?l=" + L.id); b.textContent = "Copiato ✓"; } catch (er) { prompt("Copia il link", BASE + "?l=" + L.id); } return;
     case "teamshare": try { await navigator.share({ title: "Ritiri & Consegne", text: inviteText(L) }); } catch (er) {} return;
     case "rmteam": { const team = (L.team || []).filter(x => x !== b.dataset.em); L.team = team;
@@ -501,11 +518,82 @@ addEventListener("pointerup", () => { if (drag.el) dragEnd(true); });
 addEventListener("pointercancel", () => { if (drag.el) dragEnd(drag.on); });
 addEventListener("contextmenu", e => { if (drag.el || e.target.closest("li.s.mv")) e.preventDefault(); });
 
+// ---------- ottimizza giro: ordine migliore con tempi Google Maps, aperture, chiusure e vincoli ----------
+const matrixMin = async (pts, when) => {
+  const n = pts.length, M = pts.map(() => pts.map(() => 0));
+  const key = (window.FIREBASE_CONFIG || {}).mapsKey;
+  if (window.RC_FAKE_MAPS || !key) { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) M[i][j] = est(pts[i], pts[j]); return M; }
+  const body = { origins: pts.map(p => ({ waypoint: { address: p.a } })), destinations: pts.map(p => ({ waypoint: { address: p.a } })), travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE", languageCode: "it", regionCode: "IT" };
+  if (when && when > Date.now() + 60000) body.departureTime = new Date(when).toISOString();
+  const r = await fetch("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix", { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "originIndex,destinationIndex,duration,condition" }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || (j[0] && j[0].error && j[0].error.message) || "Google Maps non risponde");
+  for (const e of j) { if (e.originIndex == null || e.destinationIndex == null) continue;
+    M[e.originIndex][e.destinationIndex] = e.duration ? Math.max(1, Math.round(parseInt(e.duration) / 60)) : (e.originIndex === e.destinationIndex ? 0 : 999); }
+  return M;
+};
+const simulate = (L, order, M, hasStart) => {
+  let t = toM(L.start.time) ?? 540, prev = hasStart ? 0 : null, late = 0, legs = [];
+  order.forEach((s, k) => {
+    const leg = s._mi == null || prev == null ? (k === 0 && !hasStart ? 0 : (s._mi == null ? (+s.travel || 15) : 15)) : M[prev][s._mi];
+    t += leg; legs.push(leg);
+    const lim = Math.max(toM(s.open) ?? 0, toM(s.fixed) ?? 0); if (t < lim) t = lim;
+    const cs = [toM(s.close), toM(s.by)].filter(v => v != null); if (cs.length && t > Math.min(...cs)) late += t - Math.min(...cs);
+    t += +s.load || 15; if (L.lunch.after === s.id) t += +L.lunch.dur || 0;
+    if (s._mi != null) prev = s._mi;
+  });
+  return { end: t, late, legs, cost: t + late * 1000 };
+};
+const optimize = async L => {
+  if (L.stops.length < 3) { mapsMsg = "Servono almeno 3 tappe per ottimizzare il giro."; return render(); }
+  optBusy = true; mapsMsg = "Calcolo il giro migliore con Google Maps…"; render();
+  try {
+    const hasStart = !!L.start.a, pts = [];
+    if (hasStart) { if (!L.start.lat) await geocode(L.start); pts.push(L.start); }
+    const stops = L.stops.map(s => ({ ...s }));
+    for (const s of stops) { if (s.a) { if (!s.lat && (window.RC_FAKE_MAPS || !(window.FIREBASE_CONFIG || {}).mapsKey)) await geocode(s); s._mi = pts.length; pts.push(s); } else s._mi = null; }
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(L.data || ""), st = toM(L.start.time) ?? 540;
+    const when = m ? new Date(+m[1], +m[2] - 1, +m[3], Math.floor(st / 60), st % 60).getTime() : null;
+    const M = await matrixMin(pts, when);
+    // tappe ferme: già fatte, bloccate o senza indirizzo
+    const fixedAt = stops.map(s => !!(L.done[s.id] || s.lock || s._mi == null));
+    const free = stops.filter((s, i) => !fixedAt[i]), slots = stops.map((s, i) => fixedAt[i] ? null : i).filter(i => i != null);
+    const build = perm => { const o = stops.slice(); slots.forEach((slot, k) => o[slot] = perm[k]); return o; };
+    const score = perm => simulate(L, build(perm), M, hasStart).cost;
+    let best = free.slice(), bestC = score(best);
+    if (free.length <= 8) {
+      const permute = (arr, k) => { if (k === arr.length) { const c = score(arr); if (c < bestC) { bestC = c; best = arr.slice(); } return; }
+        for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; permute(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; } };
+      permute(free.slice(), 0);
+    } else {
+      let improved = true, cur = best.slice(), curC = bestC;
+      while (improved) { improved = false;
+        for (let i = 0; i < cur.length; i++) for (let j = 0; j < cur.length; j++) { if (i === j) continue;
+          const c = cur.slice(), [x] = c.splice(i, 1); c.splice(j, 0, x); const v = score(c); if (v < curC - 0.5) { cur = c; curC = v; improved = true; } }
+        for (let i = 0; i < cur.length - 1; i++) for (let j = i + 1; j < cur.length; j++) {
+          const c = cur.slice(0, i).concat(cur.slice(i, j + 1).reverse(), cur.slice(j + 1)); const v = score(c); if (v < curC - 0.5) { cur = c; curC = v; improved = true; } } }
+      best = cur; bestC = curC;
+    }
+    const before = simulate(L, stops, M, hasStart), order = build(best), after = simulate(L, order, M, hasStart);
+    optPlan = { ids: order.map(s => s.id), legs: after.legs, end: after.end, late: after.late, endBefore: before.end, lateBefore: before.late, same: order.every((s, i) => s.id === stops[i].id) };
+    mapsMsg = ""; modal = "opt";
+  } catch (e) { mapsMsg = "Ottimizzazione non riuscita: " + e.message; }
+  optBusy = false; render();
+};
+const applyOpt = L => {
+  if (!optPlan) return; snap();
+  const byId = Object.fromEntries(L.stops.map(s => [s.id, s]));
+  L.stops = optPlan.ids.map(id => byId[id]).filter(Boolean);
+  L.stops.forEach((s, i) => { s.travel = optPlan.legs[i]; delete s.est; s.gm = !!(window.FIREBASE_CONFIG || {}).mapsKey && !window.RC_FAKE_MAPS; });
+  optPlan = null; modal = ""; mapsMsg = "Giro ottimizzato ✓"; render(); save();
+  clearTimeout(mapsT); mapsT = setTimeout(() => { mapsMsg = ""; render(); }, 8000);
+};
+
 const setPath = (o, p, v) => { const k = p.split("."); let x = o; while (k.length > 1) x = x[k.shift()]; x[k[0]] = v; };
 root.addEventListener("input", e => {
   const t = e.target, L = cur; if (!L || !(edit || modal === "stop")) return;
   if (t.dataset.g) { setPath(L, t.dataset.g, t.dataset.g === "lunch.dur" ? (+t.value || 0) : t.value); if (t.dataset.g === "start.a") { L.start.lat = null; L.start.lng = null; if (L.stops[0]) L.stops[0].travel = null; } save(); }
   if (t.dataset.f) { const s = L.stops.find(x => x.id === openForm); if (!s) return; const f = t.dataset.f;
+    if (f === "lock") { s.lock = t.checked; save(); return; }
     if (f === "i") s.i = t.value.split("\n").map(x => x.trim()).filter(Boolean);
     else if (f === "load") s.load = +t.value || 0;
     else if (f === "travel") { s.travel = t.value === "" ? null : (+t.value || 0); delete s.est; delete s.gm; }
@@ -527,6 +615,7 @@ const go = (id, keep) => { curId = id; cur = id ? lists.find(L => L.id === id) |
   const u = new URL(location.href); if (id) u.searchParams.set("l", id); else u.searchParams.delete("l"); try { history.pushState({}, "", u); } catch (e) {} render(); try { window.scrollTo(0, 0); } catch (e) {} };
 window.addEventListener("popstate", () => { curId = new URLSearchParams(location.search).get("l"); cur = lists.find(L => L.id === curId) || null; edit = false; render(); });
 
+document.addEventListener("click", e => { if (menu && !e.target.closest(".menu,[data-act=menu]")) { menu = false; render(); } else if (menu && e.target.closest("a.mi")) { menu = false; setTimeout(render, 0); } }, true);
 // ---------- aggiornamento automatico (anche per l'app salvata sulla schermata Home) ----------
 const checkVersion = async () => {
   if (!window.RC_VER) return;
