@@ -104,7 +104,8 @@ li.s.mv{cursor:pointer}
 .sheet .form{margin:0!important;border:0;padding:0}
 .invite{display:grid;gap:8px;background:var(--bg);border-radius:10px;padding:10px}.invite b{font-size:14px}.invite .pair>*{min-height:40px}
 .back{border:0;background:none;color:var(--blue);font:600 15px Barlow,sans-serif;padding:4px 0;margin:-4px 0 10px;cursor:pointer}
-.menu{display:grid;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.12);margin:-2px 0 14px;overflow:hidden}
+.menuback{position:fixed;inset:0;z-index:11}
+.menu{position:absolute;right:max(4vw,12px);top:var(--menutop,150px);z-index:12;width:min(84vw,310px);display:grid;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.18);overflow:hidden;animation:popin .15s ease-out}
 .mi{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;padding:12px 14px;font:600 15px Barlow,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer}
 .mi+.mi{border-top:1px solid var(--line)}.mi svg,.mic{width:22px;height:22px;flex:none;color:var(--blue);display:grid;place-items:center;font-size:17px}
 .mi span{display:grid;gap:1px}.mi small{font:400 12.5px Barlow,sans-serif;color:var(--mute)}

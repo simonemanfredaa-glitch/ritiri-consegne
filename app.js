@@ -199,31 +199,18 @@ const listView = (L, driver) => {
   let h = driver ? `<div class="app">${LOGO}<b>Ritiri &amp; Consegne</b></div>` : header() + `<button class="back" data-act="home">‹ Le mie liste</button>`;
   h += `<div class="head"><div><span class="kind">${L.tipo === "riconsegna" ? "Riconsegna" : "Ritiro"}</span><h1>${esc(L.titolo || "Senza titolo")}</h1>${L.data ? `<div class="date">${esc(giorno(L.data))}</div>` : ""}
     <p class="sub">${L.driver ? esc(L.driver) + " · " : ""}${L.start.a ? "partenza " + esc(L.start.a) + " alle " + esc(L.start.time) : "primo arrivo alle " + (R.length ? fmt(R[0].arr) : esc(L.start.time))}</p></div>
-    ${driver ? "" : `<div class="hbtn"><button class="spin${optBusy || mapsBusy ? " on" : ""}" data-act="optimize" title="Ottimizza giro" aria-label="Ottimizza il giro"${optBusy || mapsBusy ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg></button><button class="sq${menu || edit ? " on" : ""}" data-act="menu" aria-label="${menu || edit ? "Chiudi" : "Menu"}" aria-expanded="${menu}">${menu || edit ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`}</button></div>`}</div>
+    ${driver ? "" : `<div class="hbtn"><button class="spin${optBusy || mapsBusy ? " on" : ""}" data-act="optimize" title="Ottimizza giro" aria-label="Ottimizza il giro"${optBusy || mapsBusy ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg></button><button class="sq${menu ? " on" : ""}" data-act="menu" aria-label="${menu ? "Chiudi menu" : "Menu"}" aria-expanded="${menu}">${menu ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`}</button></div>`}</div>
     ${!driver && mapsMsg ? `<p class="note" style="margin:-6px 0 10px">${esc(mapsMsg)}</p>` : ""}`;
   const isOwner = !driver && user && L.owner === user.uid, team = L.team || [];
   if (!driver && !isOwner) h += `<p class="status" style="margin:-4px 0 12px">Condivisa con te da ${esc(L.ownerEmail || "un collega")}</p>`;
   if (!driver && menu) { const ml = (lab, list, o) => list.length ? `<a class="mi" target="_blank" rel="noopener" href="${route(o, list.slice(0, -1).map(s => s.a), list[list.length - 1].a)}">${NV}<span>${lab}</span></a>` : "";
-    h += `<div class="menu" role="menu">
+    h += `<div class="menuback" data-act="menu"></div><div class="menu" role="menu">
       <button class="mi" data-act="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg><span><b>Condividi al driver</b><small>Link senza account</small></span></button>
       <button class="mi" data-act="team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span><b>${isOwner ? "Colleghi" : "Colleghi"}</b><small>${team.length ? (isOwner ? `Condivisa con ${team.length}` : `Condivisa da ${esc((L.ownerEmail || "").split("@")[0])}`) : "Lavora sulla lista con un collega"}</small></span></button>
       ${pm.length > 1 ? ml("Giro mattina in Maps", L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : "")) + ml("Giro pomeriggio in Maps", pm, pm[0].a) : ml("Giro completo in Maps", L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}
       <button class="mi" data-act="gmaps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span><b>Ricalcola i tempi</b><small>Stesso ordine, traffico Google Maps</small></span></button>
-      <button class="mi" data-act="mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3 13H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9.91 3.1V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 9.9H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span><b>${edit ? "Chiudi dati lista" : "Dati della lista"}</b><small>Titolo, giorno, driver, partenza, pranzo</small></span></button>
+      <button class="mi" data-act="mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3 13H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9.91 3.1V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 9.9H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span><b>Dati della lista</b><small>Titolo, giorno, driver, partenza, pranzo</small></span></button>
     </div>`; }
-  if (edit) {
-    h += `<p class="status">${esc(status || "Le modifiche si salvano da sole e il driver le vede subito.")} ${undo.length ? `<button class="btn w-auto" style="display:inline-flex;min-height:30px;margin-left:6px" data-act="undo">Annulla ultima</button>` : ""}</p>
-    <div class="panel">
-      <label class="full">Titolo<input data-g="titolo" value="${esc(L.titolo)}"></label>
-      <label>Giorno<input type="date" data-g="data" value="${esc(L.data || "")}"></label>
-      <label>Driver<input data-g="driver" value="${esc(L.driver)}" placeholder="Nome"></label>
-      <label>Partenza<input type="time" data-g="start.time" value="${esc(L.start.time)}" step="300"></label>
-      <label>Fine giro<div class="ro-field">${R.length ? fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15)) : "—"}</div></label>
-      <label class="full"><span>Indirizzo di partenza <span class="opt">· facoltativo</span></span><input data-g="start.a" value="${esc(L.start.a)}" placeholder="Se vuoto, si parte dalla prima tappa"></label>
-      <label>Pausa pranzo dopo<select data-g="lunch.after"><option value="">Nessuna</option>${L.stops.map(s => `<option value="${esc(s.id)}"${s.id === L.lunch.after ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label>
-      <label>Durata pausa<select data-g="lunch.dur">${[30, 45, 60, 75, 90].map(m => `<option value="${m}"${+L.lunch.dur === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
-    </div>`;
-  }
   h += `<div class="top">${driver ? `<div class="pair">${mapBtn(NV + (pm.length > 1 ? "Giro mattina" : "Giro completo in Maps"), L.start.a ? am : am.slice(1), L.start.a || (am[0] ? am[0].a : ""))}${pm.length > 1 ? mapBtn(NV + "Giro pomeriggio", pm, pm[0].a) : ""}</div>` : ""}
     <div class="count">${n} / ${L.stops.length} tappe fatte</div><div class="prog"><i style="width:${L.stops.length ? n / L.stops.length * 100 : 0}%"></i></div></div>`;
 
@@ -252,7 +239,6 @@ const listView = (L, driver) => {
       : `<button class="btn closebtn" data-act="askclose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Segna lista come completata</button>`) : "");
   if (!driver && L.tipo !== "riconsegna" && L.stops.length) { const rc = lists.find(x => x.da === L.id);
     h += rc ? `<button class="btn rcbtn" data-act="open" data-id="${esc(rc.id)}">${NV}Apri le riconsegne</button>` : `<button class="btn rcbtn" data-act="mkrc">${NV}Crea la lista delle riconsegne</button>`; }
-  if (isOwner && edit) h += `<div class="tools" style="margin-top:24px">${confirmDel === "LIST" ? `<button class="btn del" data-act="dellist">Sì, elimina la lista</button><button class="btn" data-act="nodel">No</button>` : `<button class="btn del" data-act="askdellist">Elimina lista</button>`}</div>`;
   if (modal === "doc") {
     h += `<div class="modal" data-act="closemodal"><div style="max-height:86vh;overflow:auto"><h2 style="margin:0">Da documento</h2>
       ${docState.busy ? `<p class="note" style="margin:0">Sto leggendo ${esc(docState.names)}…</p>` : docState.err ? `<p class="note" style="margin:0;color:var(--red)">${esc(docState.err)}</p>` :
@@ -260,6 +246,21 @@ const listView = (L, driver) => {
       ${docState.found.map((x, k) => `<label class="found"><input type="checkbox" data-k="${k}" ${x.sel ? "checked" : ""}><span><b>${esc(x.n)}</b><br>${esc(x.a)}${x.p ? " · " + esc(x.p) : ""}${x.e ? " · " + esc(x.e) : ""}${x.i && x.i.length ? `<br>${esc(x.i.join(", "))}` : ""}${x.open || x.close ? `<br>orari ${esc(x.open || "")}–${esc(x.close || "")}` : ""}${x.note ? `<br><i>${esc(x.note)}</i>` : ""}</span></label>`).join("")}
       ${docState.found.length ? `<button class="btn pri" data-act="docadd" style="min-height:46px">Aggiungi alla lista</button>` : ""}`}
       <button class="btn" data-act="closemodal" style="min-height:40px">${docState.busy ? "Annulla" : "Chiudi"}</button></div></div>`; }
+  if (!driver && edit) {
+    h += `<div class="modal" data-act="closeedit"><div class="sheet"><div class="sheethead"><b>Dati della lista</b><button class="x" data-act="closeedit" aria-label="Chiudi">✕</button></div><p class="status" style="margin:0">${esc(status || "Le modifiche si salvano da sole e il driver le vede subito.")} ${undo.length ? `<button class="btn w-auto" style="display:inline-flex;min-height:30px;margin-left:6px" data-act="undo">Annulla ultima</button>` : ""}</p>
+    <div class="panel">
+      <label class="full">Titolo<input data-g="titolo" value="${esc(L.titolo)}"></label>
+      <label>Giorno<input type="date" data-g="data" value="${esc(L.data || "")}"></label>
+      <label>Driver<input data-g="driver" value="${esc(L.driver)}" placeholder="Nome"></label>
+      <label>Partenza<input type="time" data-g="start.time" value="${esc(L.start.time)}" step="300"></label>
+      <label>Fine giro<div class="ro-field">${R.length ? fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15)) : "—"}</div></label>
+      <label class="full"><span>Indirizzo di partenza <span class="opt">· facoltativo</span></span><input data-g="start.a" value="${esc(L.start.a)}" placeholder="Se vuoto, si parte dalla prima tappa"></label>
+      <label>Pausa pranzo dopo<select data-g="lunch.after"><option value="">Nessuna</option>${L.stops.map(s => `<option value="${esc(s.id)}"${s.id === L.lunch.after ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label>
+      <label>Durata pausa<select data-g="lunch.dur">${[30, 45, 60, 75, 90].map(m => `<option value="${m}"${+L.lunch.dur === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
+    </div>
+    ${isOwner ? `<div class="tools" style="margin:6px 0 0">${confirmDel === "LIST" ? `<button class="btn del" data-act="dellist">Sì, elimina la lista</button><button class="btn" data-act="nodel">No</button>` : `<button class="btn del" data-act="askdellist">Elimina lista</button>`}</div>` : ""}
+    <button class="btn pri" data-act="closeedit" style="min-height:44px">Fatto</button></div></div>`;
+  }
   if (modal === "addask") h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Aggiungi tappa</h2>
       <button class="btn pri" data-act="add" data-i="${L.stops.length - 1}" style="min-height:50px;font-size:15px">✎ Scrivi a mano</button>
       <button class="btn" data-act="doc" data-kind="img" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">🖼 Screenshot o foto</button>
@@ -293,6 +294,8 @@ const listView = (L, driver) => {
       <a class="btn" href="https://wa.me/?text=${enc((L.titolo || "Giro") + " — " + giorno(L.data) + "\n" + link)}" target="_blank" rel="noopener" style="min-height:44px">Invia con WhatsApp</a>
       <button class="btn" data-act="closemodal" style="min-height:40px">Chiudi</button></div></div>`; }
   root.innerHTML = h;
+  const mb = root.querySelector("[data-act=menu].sq"), mn = root.querySelector(".menu");
+  if (mb && mn) { const r = mb.getBoundingClientRect(); mn.style.position = "fixed"; mn.style.top = (r.bottom + 8) + "px"; mn.style.right = Math.max(8, innerWidth - r.right) + "px"; }
 };
 
 const render = () => {
@@ -333,7 +336,8 @@ root.addEventListener("click", async e => {
     case "mode": menu = false; edit = !edit; openForm = null; confirmDel = null; status = ""; return render();
     case "share": menu = false; modal = "share"; return render();
     case "closemodal": if (b.classList.contains("modal") && e.target !== b) return; modal = ""; openForm = null; confirmDel = null; return render();
-    case "menu": if (menu) menu = false; else if (edit) { edit = false; openForm = null; confirmDel = null; status = ""; } else menu = true; return render();
+    case "menu": menu = !menu; return render();
+    case "closeedit": if (b.classList.contains("modal") && e.target !== b) return; edit = false; confirmDel = null; status = ""; return render();
     case "closestop": modal = ""; openForm = null; confirmDel = null; return render();
     case "openstop": openForm = b.dataset.sid; confirmDel = null; modal = "stop"; return render();
     case "delstop": { snap(); const k = L.stops.findIndex(x => x.id === b.dataset.id); if (k < 0) return; const gone = L.stops.splice(k, 1)[0]; if (L.stops[k]) L.stops[k].travel = null;
