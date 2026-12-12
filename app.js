@@ -25,7 +25,7 @@ const BASE = window.RC_BASE || location.origin + location.pathname;
 const DRIVER = qs.get("g");           // link driver: ?g=<id lista>
 let user = null, lists = [], cur = null, curId = qs.get("l") || null;
 const docState = { busy: false, err: "", found: [], names: "" };
-let menu = false, optBusy = false, optPlan = null, mapsMsg = "", mapsT = null, mapsBusy = false, dirty = false, edit = false, openForm = null, confirmDel = null, status = "", undo = [], saveT = null, pendingRender = false, modal = "";
+let ocrMsg = "", ocrPct = 0, menu = false, optBusy = false, optPlan = null, mapsMsg = "", mapsT = null, mapsBusy = false, dirty = false, edit = false, openForm = null, confirmDel = null, status = "", undo = [], saveT = null, pendingRender = false, modal = "";
 const seen = {};                       // id lista -> spunte già viste (per i popup)
 const mine = new Set();                // spunte fatte da me (niente popup)
 
@@ -173,12 +173,11 @@ const homeView = () => {
       <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>` : ""}`;
 };
 
-const stopForm = (L, s) => { const items = s.i || []; return `<div class="form panel">
-        <label class="full">Nome<input data-f="n" value="${esc(s.n)}"></label>
-        <label class="full">Indirizzo<input data-f="a" value="${esc(s.a)}"></label>
-        <label class="full"><span>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} <span class="opt">· una voce per riga</span></span><textarea data-f="i">${esc(items.join("\n"))}</textarea></label>
-        <label>Telefono<input data-f="p" value="${esc(s.p)}" inputmode="tel"></label>
-        <label>Email<input data-f="e" value="${esc(s.e)}" inputmode="email"></label>
+const stopForm = (L, s) => { const items = s.i || [], lab = L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"; return `<div class="form panel cf">
+        <input class="full" data-f="n" value="${esc(s.n)}" placeholder="Nome / titolo del ${L.tipo === "riconsegna" ? "giro" : "ritiro"}" aria-label="Nome">
+        <input class="full" data-f="a" value="${esc(s.a)}" placeholder="Indirizzo" aria-label="Indirizzo" autocomplete="street-address">
+        <input data-f="ref" value="${esc(s.ref)}" placeholder="Referente" aria-label="Referente">
+        <input data-f="p" value="${esc(s.p)}" placeholder="Telefono" aria-label="Telefono" inputmode="tel">
         <label>Apre<input type="time" data-f="open" value="${esc(s.open)}" step="300"></label>
         <label>Chiude<input type="time" data-f="close" value="${esc(s.close)}" step="300"></label>
         <label>Non prima delle<input type="time" data-f="fixed" value="${esc(s.fixed)}" step="300"></label>
@@ -186,7 +185,7 @@ const stopForm = (L, s) => { const items = s.i || []; return `<div class="form p
         <label>Carico<select data-f="load">${[5, 10, 15, 20, 30, 45, 60].map(m => `<option value="${m}"${(+s.load || 15) === m ? " selected" : ""}>${m} min</option>`).join("")}</select></label>
         <label>Tragitto<div class="ro-field">${esc(s.travel)} min${s.gm ? " · Maps" : s.est ? " · stima" : ""}</div></label>
         <label class="full chk"><input type="checkbox" data-f="lock"${s.lock ? " checked" : ""}><span>Blocca posizione <span class="opt">· “Ottimizza giro” non la sposta</span></span></label>
-        <label class="full">Note<input data-f="note" value="${esc(s.note)}" placeholder="es. citofono, n. ordine"></label>
+        <textarea class="full" data-f="i" placeholder="${lab}: oggetti, quantità, note per il driver…" aria-label="${lab}">${esc(items.concat(s.note ? [s.note] : []).join("\n"))}</textarea>
         ${confirmDel === s.id ? `<div class="pair full" style="margin:0"><button class="btn" data-act="nodel">Annulla</button><button class="btn del" data-act="delstop" data-id="${esc(s.id)}">Sì, elimina</button></div>` : `<div class="pair full" style="margin:0"><button class="btn del" data-act="askdel" data-id="${esc(s.id)}">Elimina tappa</button><button class="btn pri" data-act="closestop">Fatto</button></div>`}</div>`; };
 
 const inviteText = L => `Ti ho condiviso la lista "${L.titolo || "Senza titolo"}"${L.data ? " (" + giorno(L.data) + ")" : ""} su Ritiri & Consegne. Entra con la tua email (Google o link via email) e la trovi tra le tue liste:\n${BASE}?l=${L.id}`;
@@ -218,8 +217,8 @@ const listView = (L, driver) => {
   h += `<ol>` + L.stops.map((s, i) => { const r = R[i], d = L.done[s.id], items = s.i || [];
     const wl = s.by ? `entro ${s.by}` : s.close ? `chiude ${s.close}` : (s.open && toM(s.open) > 720 ? `dalle ${s.open}` : (s.fixed ? `non prima ${s.fixed}` : ""));
     let x = `<li class="s${d ? " done" : ""}${driver ? "" : " mv"}" data-sid="${esc(s.id)}"><div class="t">${fmt(r.arr)}</div>${driver ? "" : `<span class="grip" aria-label="Tieni premuto per spostare" title="Trascina per spostare"><i></i><i></i><i></i><i></i><i></i><i></i></span>`}
-      <div class="n">${!driver && s.lock ? "🔒 " : ""}${esc(s.n)} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a)}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
-      <div class="bar">${items.length ? `<details><summary>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"} (${items.length})</summary><ul>${items.map(v => `<li>${esc(v)}</li>`).join("")}</ul></details>` : "<span></span>"}
+      <div class="n">${!driver && s.lock ? "🔒 " : ""}${esc(s.n || "Nuova tappa")} ${wl ? `<span class="w">· ${esc(wl)}</span>` : ""}</div><div class="a">${esc(s.a) || (driver ? "" : `<span style="color:var(--red)">Indirizzo mancante</span>`)}${s.ref ? ` · ${esc(s.ref)}` : ""}${s.note ? `<br><i>${esc(s.note)}</i>` : ""}</div>
+      <div class="bar">${items.length ? `<details><summary>${L.tipo === "riconsegna" ? "Da riconsegnare" : "Da ritirare"}</summary><p class="itx">${items.map(esc).join("<br>")}</p></details>` : "<span></span>"}
       <div class="r">${s.p ? `<a href="tel:${esc(tel(s.p))}" aria-label="Chiama ${esc(s.p)}">${PH}<span class="lg">Chiama</span></a>` : "<span></span>"}<a href="${nav(s.a)}" target="_blank" rel="noopener" aria-label="Naviga">${NV}<span class="tx">Naviga</span></a>
       <button class="ok" data-act="done" data-id="${esc(s.id)}">${d ? "✓ " + esc(d) : "Fatto"}</button></div></div>`;
     if (!driver) {
@@ -230,7 +229,7 @@ const listView = (L, driver) => {
     x += `</li>`;
     if (r.lunch) x += `<li class="lunch">Pausa pranzo ${fmt(r.lunch[0])}–${fmt(r.lunch[1])}${L.lunch.where ? " · " + esc(L.lunch.where) : (L.stops.find(x => x.id === L.lunch.after) ? " · in zona " + esc(L.stops.find(x => x.id === L.lunch.after).n) : "")}</li>`;
     return x; }).join("") + `</ol>`;
-  if (!driver) h += `<button class="addbig" data-act="add" data-i="${L.stops.length - 1}">+ Aggiungi tappa</button>`;
+  if (!driver) h += `<button class="addbig" data-act="addask">+ Aggiungi tappa</button>`;
   if (!L.stops.length) h += `<div class="empty">Lista vuota${driver ? "" : ": aggiungi la prima tappa"}.</div>`;
   if (R.length) h += `<p class="ro">Fine giro prevista verso le ${fmt(R[R.length - 1].arr + (+L.stops[L.stops.length - 1].load || 15))}.${driver ? " La pagina si aggiorna da sola: le spunte arrivano subito al producer." : ""}</p>`;
   if (!driver && L.stops.length) h += L.chiusa
@@ -262,11 +261,11 @@ const listView = (L, driver) => {
     <button class="btn pri" data-act="closeedit" style="min-height:44px">Fatto</button></div></div>`;
   }
   if (modal === "addask") h += `<div class="modal" data-act="closemodal"><div><h2 style="margin:0">Aggiungi tappa</h2>
-      <button class="btn pri" data-act="add" data-i="${L.stops.length - 1}" style="min-height:50px;font-size:15px">✎ Scrivi a mano</button>
-      <button class="btn" data-act="doc" data-kind="img" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">🖼 Screenshot o foto</button>
-      <button class="btn" data-act="doc" data-kind="pdf" style="min-height:50px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">📄 PDF o documento</button>
-      ${matchMedia("(hover:hover)").matches ? `<p class="note" style="margin:0;text-align:center">Dal computer puoi anche incollare uno screenshot con ⌘V / Ctrl+V</p>` : ""}
-      <button class="btn" data-act="closemodal" style="min-height:40px">Annulla</button></div></div>`;
+      <button class="btn pri" data-act="add" data-i="${L.stops.length - 1}" style="min-height:46px;font-size:15px">Scrivi a mano</button>
+      <button class="btn" data-act="ocr" style="min-height:46px;font-size:15px;border:1.5px solid var(--blue);color:var(--blue)">Da foto o screenshot</button>
+      <p class="note" style="margin:0;text-align:center">Dalla foto leggo telefono, indirizzo e testo: poi controlli tu.</p>
+      <button class="btn" data-act="closemodal" style="min-height:38px">Annulla</button></div></div>`;
+  if (modal === "ocr") h += `<div class="modal"><div style="text-align:center;gap:10px"><b>Leggo la foto…</b><p class="note" style="margin:0">${esc(ocrMsg)}</p><div class="prog"><i style="width:${ocrPct}%"></i></div></div></div>`;
   if (modal === "opt" && optPlan) { const P = optPlan, byId = Object.fromEntries(L.stops.map(s => [s.id, s])), diff = P.endBefore - P.end;
     h += `<div class="modal" data-act="closemodal"><div class="sheet"><div class="sheethead"><b>Giro ottimizzato</b><button class="x" data-act="closemodal" aria-label="Chiudi">✕</button></div>
       <p class="note" style="margin:0">${P.same ? "L'ordine attuale è già il migliore." : `Fine giro alle <b>${fmt(P.end)}</b>${diff > 0 ? ` · ${diff} min prima di adesso` : ""}.`}${P.late ? ` <span style="color:var(--red)">Attenzione: ${P.late} min oltre gli orari di chiusura.</span>` : P.lateBefore ? " Ora tutte le tappe rispettano gli orari." : ""}</p>
@@ -337,6 +336,8 @@ root.addEventListener("click", async e => {
     case "share": menu = false; modal = "share"; return render();
     case "closemodal": if (b.classList.contains("modal") && e.target !== b) return; modal = ""; openForm = null; confirmDel = null; return render();
     case "menu": menu = !menu; return render();
+    case "addask": modal = "addask"; return render();
+    case "ocr": { modal = ""; render(); let fi = $("ocrin"); if (!fi) { fi = document.createElement("input"); fi.type = "file"; fi.accept = "image/*"; fi.id = "ocrin"; fi.hidden = true; document.body.appendChild(fi); fi.addEventListener("change", () => { if (fi.files[0]) ocrPhoto(fi.files[0]); }); } fi.value = ""; fi.click(); return; }
     case "closeedit": if (b.classList.contains("modal") && e.target !== b) return; edit = false; confirmDel = null; status = ""; return render();
     case "closestop": modal = ""; openForm = null; confirmDel = null; return render();
     case "openstop": openForm = b.dataset.sid; confirmDel = null; modal = "stop"; return render();
@@ -379,7 +380,7 @@ root.addEventListener("click", async e => {
     case "askdellist": confirmDel = "LIST"; return render();
     case "dellist": await F.deleteDoc(F.doc(F.db, "liste", L.id)); edit = false; return go(null);
     case "undo": if (undo.length) { const u = JSON.parse(undo.pop()); FIELDS.forEach(f => L[f] = u[f]); render(); save(); } return;
-    case "add": { snap(); const i = +b.dataset.i, s = { id: uid(), n: "Nuova tappa", a: "", p: "", i: [], open: "", close: "", fixed: "", load: 15, travel: null, lat: null, lng: null };
+    case "add": { snap(); const i = +b.dataset.i, s = { id: uid(), n: "", a: "", p: "", i: [], open: "", close: "", fixed: "", load: 15, travel: null, lat: null, lng: null };
         L.stops.splice(i + 1, 0, s); if (L.stops[i + 2]) L.stops[i + 2].travel = null; openForm = s.id; modal = "stop"; confirmDel = null; render(); save(); return; }
     case "form": openForm = openForm === b.dataset.id ? null : b.dataset.id; return render();
     case "close": openForm = null; return render();
@@ -592,13 +593,47 @@ const applyOpt = L => {
   clearTimeout(mapsT); mapsT = setTimeout(() => { mapsMsg = ""; render(); }, 8000);
 };
 
+// ---------- lettura foto sul telefono (gratis, senza Google): testo + telefono, email, indirizzo ----------
+const loadScript = src => new Promise((ok, ko) => { if (window.Tesseract) return ok(); const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => ko(new Error("Lettore non scaricabile")); document.head.appendChild(sc); });
+const shrink = f => new Promise((ok, ko) => { const r = new FileReader(); r.onerror = ko; r.onload = () => { const im = new Image(); im.onload = () => {
+  const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  const g = c.getContext("2d"); g.filter = "grayscale(1) contrast(1.3)"; g.drawImage(im, 0, 0, c.width, c.height); ok(c); }; im.onerror = ko; im.src = r.result; }; r.readAsDataURL(f); });
+const parseText = txt => {
+  const lines = txt.split(/\n+/).map(l => l.replace(/\s+/g, " ").trim()).filter(l => l.length > 1);
+  const phoneRe = /(?:(?:\+|00)39[\s.\/-]?)?(?:3\d{2}|0\d{1,3})[\s.\/-]?\d{2,4}[\s.\/-]?\d{2,4}(?:[\s.\/-]?\d{1,4})?/;
+  const emailRe = /[\w.+-]+@[\w-]+\.[\w.]+/;
+  const addrRe = /\b(via|viale|v\.le|piazza|p\.za|piazzale|corso|c\.so|largo|vicolo|strada|alzaia|ripa|bastioni|galleria|passaggio)\b\.?\s+[^\n]{3,}/i;
+  let p = "", e = "", a = "", used = new Set();
+  lines.forEach((l, i) => { const m = l.match(phoneRe); if (!p && m && m[0].replace(/\D/g, "").length >= 9) { p = m[0].trim(); used.add(i); } const me = l.match(emailRe); if (!e && me) { e = me[0]; used.add(i); } });
+  lines.forEach((l, i) => { if (a) return; const m = l.match(addrRe); if (m) { a = m[0].trim(); used.add(i);
+    const cap = /\b\d{5}\b/.test(a) ? "" : (lines[i + 1] && /\b\d{5}\b/.test(lines[i + 1]) ? lines[i + 1] : ""); if (cap) { a += ", " + cap; used.add(i + 1); } } });
+  const rest = lines.filter((l, i) => !used.has(i));
+  const n = (rest.find(l => /[a-zà-ù]{3,}/i.test(l) && l.length <= 40) || "").replace(/[^\wÀ-ÿ&'.,\- ]/g, "").trim();
+  return { n, a: a.replace(/[|_]/g, "").trim(), p, e, rest: rest.filter(l => l !== n) };
+};
+const ocrPhoto = async file => {
+  const Lst = cur; if (!Lst) return;
+  modal = "ocr"; ocrMsg = "Preparo il lettore (la prima volta ci mette qualche secondo)…"; ocrPct = 5; render();
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+    const img = await shrink(file);
+    const res = await window.Tesseract.recognize(img, "ita", { logger: m => { if (m.status === "recognizing text") { ocrMsg = "Leggo il testo…"; ocrPct = 10 + Math.round(m.progress * 85); const bar = document.querySelector(".modal .prog i"); if (bar) bar.style.width = ocrPct + "%"; } } });
+    const d = parseText(res.data.text || "");
+    snap(); const s = { id: uid(), n: d.n, a: d.a, p: d.p, ref: "", i: d.rest.slice(0, 12), open: "", close: "", fixed: "", load: 15, travel: null, lat: null, lng: null };
+    if (d.e) s.i.push("Email: " + d.e);
+    Lst.stops.push(s); openForm = s.id; modal = "stop"; confirmDel = null; render(); save();
+    pop("Foto letta", d.p || d.a ? "✓ Controlla i campi" : "Testo poco leggibile: completa a mano", d.p || d.a ? "" : "undo");
+    if (s.a) { await geocode(s); save(); }
+  } catch (er) { modal = ""; render(); pop("Lettura non riuscita", er.message || String(er), "undo"); }
+};
+
 const setPath = (o, p, v) => { const k = p.split("."); let x = o; while (k.length > 1) x = x[k.shift()]; x[k[0]] = v; };
 root.addEventListener("input", e => {
   const t = e.target, L = cur; if (!L || !(edit || modal === "stop")) return;
   if (t.dataset.g) { setPath(L, t.dataset.g, t.dataset.g === "lunch.dur" ? (+t.value || 0) : t.value); if (t.dataset.g === "start.a") { L.start.lat = null; L.start.lng = null; if (L.stops[0]) L.stops[0].travel = null; } save(); }
   if (t.dataset.f) { const s = L.stops.find(x => x.id === openForm); if (!s) return; const f = t.dataset.f;
     if (f === "lock") { s.lock = t.checked; save(); return; }
-    if (f === "i") s.i = t.value.split("\n").map(x => x.trim()).filter(Boolean);
+    if (f === "i") { delete s.note; } if (f === "i") s.i = t.value.split("\n").map(x => x.trim()).filter(Boolean);
     else if (f === "load") s.load = +t.value || 0;
     else if (f === "travel") { s.travel = t.value === "" ? null : (+t.value || 0); delete s.est; delete s.gm; }
     else s[f] = t.value;

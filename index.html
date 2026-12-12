@@ -42,7 +42,7 @@ h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:18px 0 8px}
 .date{font:700 20px/1.1 "Barlow Condensed",sans-serif;color:var(--blue);margin:2px 0}
 .top{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-bottom:12px}.top .pair{margin-bottom:2px}
-.pair>.btn,.pair>a{min-height:42px;padding:6px 6px!important;border:1.5px solid transparent;padding:6px 10px;border-radius:10px;font:600 clamp(11.5px,3.3vw,14px)/1.15 Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;display:flex;align-items:center;justify-content:center;width:100%}
+.pair>.btn,.pair>a{min-height:38px;padding:6px 6px!important;border:1.5px solid transparent;padding:6px 10px;border-radius:10px;font:600 clamp(11.5px,3.3vw,14px)/1.15 Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;display:flex;align-items:center;justify-content:center;width:100%}
 .pair>a:only-child,.pair>.btn:only-child{grid-column:1/-1}
 .top .pair>a svg{width:15px;height:15px;flex:none;margin-right:6px}
 .top .pair>a{background:var(--btn);color:var(--blue);border-color:var(--blue);text-decoration:none}
@@ -59,8 +59,8 @@ li.done{border-left-color:var(--ok)}li.done>.t,li.done>.n,li.done>.a,li.done det
 .bar{grid-column:1/-1;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-top:6px}
 details{margin:0;font-size:14px;padding-top:10px}summary{cursor:pointer;color:var(--blue);font-weight:600;white-space:nowrap}
 details ul{margin:4px 0 0;padding-left:18px}
-.r{display:grid;grid-template-columns:132px 100px 88px;gap:8px;align-items:center;flex:none}
-.r a,.r button,.btn{min-height:38px;padding:6px 12px;border-radius:10px;font:600 13px Barlow,sans-serif;text-decoration:none;border:0;background:var(--btn);color:var(--ink);cursor:pointer;white-space:nowrap;width:100%;display:flex;align-items:center;justify-content:center;gap:6px}
+.r{display:grid;grid-template-columns:120px 90px 80px;gap:6px;align-items:center;flex:none}
+.r a,.r button,.btn{min-height:34px;padding:5px 12px;border-radius:10px;font:600 13px Barlow,sans-serif;text-decoration:none;border:0;background:var(--btn);color:var(--ink);cursor:pointer;white-space:nowrap;width:100%;display:flex;align-items:center;justify-content:center;gap:6px}
 .r svg{width:17px;height:17px;flex:none}
 .r button.ok,.btn.pri{background:var(--blue);color:#fff}.pair>.btn.pri{border-color:var(--blue)}
 .done .r button.ok{background:var(--ok)}
@@ -102,6 +102,9 @@ li.s.mv{cursor:pointer}
 .sheethead{display:flex;justify-content:space-between;align-items:center}.sheethead b{font:700 20px/1 "Barlow Condensed",sans-serif}
 .x{width:36px;height:36px;border-radius:50%;border:0;background:var(--btn);font-size:15px;cursor:pointer}
 .sheet .form{margin:0!important;border:0;padding:0}
+.cf{gap:8px!important}.cf>input,.cf>textarea{height:40px;min-height:40px;font:15px Barlow,sans-serif;padding:8px 11px;border-radius:9px;background:var(--bg);border:1px solid var(--line);width:100%}
+.cf>textarea{height:auto;min-height:84px;resize:vertical}.cf label{font-size:10.5px;gap:3px}.cf input,.cf select,.cf .ro-field{height:40px!important;min-height:40px!important;font-size:15px!important}
+.itx{margin:4px 0 0;font-size:14px;line-height:1.35;color:var(--ink)}
 .invite{display:grid;gap:8px;background:var(--bg);border-radius:10px;padding:10px}.invite b{font-size:14px}.invite .pair>*{min-height:40px}
 .back{border:0;background:none;color:var(--blue);font:600 15px Barlow,sans-serif;padding:4px 0;margin:-4px 0 10px;cursor:pointer}
 .menuback{position:fixed;inset:0;z-index:11}
@@ -109,7 +112,7 @@ li.s.mv{cursor:pointer}
 .mi{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;padding:12px 14px;font:600 15px Barlow,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer}
 .mi+.mi{border-top:1px solid var(--line)}.mi svg,.mic{width:22px;height:22px;flex:none;color:var(--blue);display:grid;place-items:center;font-size:17px}
 .mi span{display:grid;gap:1px}.mi small{font:400 12.5px Barlow,sans-serif;color:var(--mute)}
-.addbig{display:block;width:100%;min-height:50px;border:0;border-radius:14px;background:var(--blue);color:#fff;font:600 16px Barlow,sans-serif;margin:4px 0 10px;cursor:pointer}
+.addbig{display:block;width:100%;min-height:44px;border:0;border-radius:14px;background:var(--blue);color:#fff;font:600 16px Barlow,sans-serif;margin:4px 0 10px;cursor:pointer}
 .optlist{display:grid;gap:6px;margin:0;padding:0}.optlist li{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px}.optlist li span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;flex:none}.optlist small{color:var(--mute);font-weight:400}
 .panel label.chk{flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)}.panel label.chk input{width:22px;height:22px;min-height:0;flex:none;-webkit-appearance:checkbox;appearance:auto}
 .closed{margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:var(--okbg);border:1.5px solid var(--ok);border-radius:10px;padding:10px 12px;color:var(--ok)}
@@ -160,7 +163,7 @@ details.sec>summary b{font:600 11px Barlow,sans-serif;color:var(--mute);backgrou
 .found{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);font-weight:400;flex-direction:row}.found input{width:20px;height:20px;flex:none;margin-top:2px}
 .note{font-size:12px;color:var(--mute)}
 a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
-@media(max-width:560px){li.s{grid-template-columns:40px 1fr;gap:2px 8px}.r{grid-template-columns:40px 40px 78px;gap:6px}.r a,.r button{padding:6px}.r .lg,.r .tx{display:none}summary{font-size:13px}}
+@media(max-width:560px){li.s{grid-template-columns:40px 1fr;gap:2px 8px}.r{grid-template-columns:36px 36px 70px;gap:6px}.r a,.r button{padding:6px}.r .lg,.r .tx{display:none}summary{font-size:13px}}
 </style>
 </head>
 <body>
